@@ -2,6 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import React, { useState } from "react";
 import {
+  Alert,
   Pressable,
   ScrollView,
   Switch,
@@ -25,6 +26,7 @@ export function ProfileScreen() {
     updatePreferredGps,
     toggleFingerprint,
     signOut,
+    deleteAccount,
   } = useAuth();
 
   const [showPasswordPrompt, setShowPasswordPrompt] = useState(false);
@@ -393,9 +395,34 @@ export function ProfileScreen() {
           testID="btn-logout"
           label="Sair da Conta (Logout)"
           iconName="log-out-outline"
-          variant="danger"
+          variant="secondary"
           colors={colors}
           onPress={signOut}
+        />
+
+        <BigButton
+          testID="btn-delete-account"
+          label="Excluir Conta do Aparelho"
+          sublabel="Remove conta e fila local de testes"
+          iconName="trash-outline"
+          variant="danger"
+          colors={colors}
+          onPress={() => {
+            Alert.alert(
+              "Excluir esta conta?",
+              "Isso apagará o perfil, a digital vinculada e a fila de entregas deste aparelho.",
+              [
+                { text: "Cancelar", style: "cancel" },
+                {
+                  text: "Excluir Conta",
+                  style: "destructive",
+                  onPress: () => {
+                    deleteAccount().catch(() => undefined);
+                  },
+                },
+              ]
+            );
+          }}
         />
       </ScrollView>
     </SafeAreaView>

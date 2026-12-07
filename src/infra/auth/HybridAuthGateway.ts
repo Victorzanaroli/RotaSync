@@ -192,15 +192,18 @@ export class HybridAuthGateway implements IAuthGateway {
         });
       }
 
-      // Fallback resiliente: se o e-mail ainda aguarda confirmação no Supabase ou estiver sem internet,
-      // permite entrar pela conta local espelhada no SQLite do aparelho!
-      if (error && !/email not confirmed|network|fetch/i.test(error.message)) {
-        const localCheck = await db.getFirstAsync<CourierRow>(
-          `SELECT * FROM couriers WHERE LOWER(email) = LOWER(?) OR LOWER(username) = LOWER(?) LIMIT 1`,
-          [cleanIdentifier, cleanIdentifier]
-        );
-        if (!localCheck) {
-          throw new Error("E-mail/usuário ou senha incorretos.");
+      // Fallback offline: só usa a conta espelhada no SQLite se houve falha de rede/timeout
+      // ou se o e-mail ainda aguarda confirmação. Se o Supabase recusou a credencial
+      // (ex.: conta excluída ou senha incorreta), remove eventual espelho obsoleto e recusa o login!
+      if (error) {
+        const isOfflineOrUnconfirmed =
+          /email not confirmed|network|fetch|timeout|failed/i.test(error.message);
+        if (!isOfflineOrUnconfirmed) {
+          await db.runAsync(
+            `DELETE FROM couriers WHERE LOWER(email) = LOWER(?) OR LOWER(username) = LOWER(?)`,
+            [cleanIdentifier, cleanIdentifier]
+          );
+          throw new Error("E-mail/usuário ou senha incorretos ou conta removida.");
         }
       }
     }
@@ -304,5 +307,34 @@ export class HybridAuthGateway implements IAuthGateway {
       [input.courierId]
     );
     return mapRowToCourier(updated!);
+  }
+
+  async deleteAccount(courierId: string): Promise<void> {
+    const db = await getSqliteDb();
+    const supabase = getSupabaseClient();
+
+    if (supabase) {
+      await supabase
+        .from("delivery_batches")
+        .delete()
+        .eq("user_id", courierId)
+        .then(
+          () => undefined,
+          () => undefined
+        );
+      await supabase
+        .from("courier_profiles")
+        .delete()
+        .eq("id", courierId)
+        .then(
+          () => undefined,
+          () => undefined
+        );
+      await supabase.auth.signOut().catch(() => undefined);
+    }
+
+    await db.runAsync(`DELETE FROM delivery_batches WHERE courier_id = ?`, [courierId]);
+    await db.runAsync(`DELETE FROM couriers WHERE id = ?`, [courierId]);
+    await SecureStore.deleteItemAsync(ACTIVE_SESSION_KEY);
   }
 }

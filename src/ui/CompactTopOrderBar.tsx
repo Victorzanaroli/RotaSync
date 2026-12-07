@@ -92,30 +92,52 @@ export function CompactTopOrderBar({
         </Pressable>
       </View>
 
-      {/* Linha 2: Endereço em destaque */}
-      <Text
-        style={[styles.addressText, { color: colors.textPrimary }]}
-        numberOfLines={expanded ? 3 : 2}
-      >
-        {stop.address.fullDisplay}
-      </Text>
+      {/* Linha 2: Nome do cliente + Endereço em destaque */}
+      {!stop.isStoreReturn ? (
+        <View style={styles.customerRow}>
+          <Ionicons name="person" size={15} color={colors.primary} />
+          <Text
+            style={[styles.customerNameHighlight, { color: colors.textPrimary }]}
+            numberOfLines={1}
+          >
+            {stop.customerName || "Cliente não informado"}
+          </Text>
+        </View>
+      ) : null}
 
-      {/* Linha 3: Badge de Pagamento + Nome do Cliente */}
+      <View style={styles.addressRow}>
+        <Ionicons
+          name={stop.isStoreReturn ? "storefront" : "location"}
+          size={16}
+          color={colors.primary}
+          style={{ marginTop: 2 }}
+        />
+        <Text
+          style={[styles.addressText, { color: colors.textPrimary }]}
+          numberOfLines={expanded ? 3 : 2}
+        >
+          {stop.address.fullDisplay}
+        </Text>
+      </View>
+
+      {/* Linha 3: Badge de Pagamento + Prévia rápida do que é o pedido */}
       <View style={styles.badgeRow}>
         <PaymentBadge
           payment={stop.payment}
           colors={colors}
           isStoreReturn={stop.isStoreReturn}
         />
-        {stop.customerName && !stop.isStoreReturn ? (
-          <Text
-            style={[styles.customerName, { color: colors.textSecondary }]}
-            numberOfLines={1}
-          >
-            • {stop.customerName}
-          </Text>
-        ) : null}
       </View>
+
+      {!expanded && !stop.isStoreReturn ? (
+        <Text
+          testID="collapsed-items-preview"
+          style={[styles.collapsedItemsPreview, { color: colors.textSecondary }]}
+          numberOfLines={1}
+        >
+          🍕 {stop.itemsSummary.join(" • ")}
+        </Text>
+      ) : null}
 
       {/* Painel Expandido (1 toque): Itens completos + Troco + Observações */}
       {expanded ? (
@@ -230,10 +252,26 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: "800",
   },
+  customerRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  customerNameHighlight: {
+    fontSize: 15,
+    fontWeight: "900",
+    flexShrink: 1,
+  },
+  addressRow: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 6,
+  },
   addressText: {
-    fontSize: 17,
+    flex: 1,
+    fontSize: 16,
     fontWeight: "800",
-    lineHeight: 22,
+    lineHeight: 21,
   },
   badgeRow: {
     flexDirection: "row",
@@ -241,10 +279,9 @@ const styles = StyleSheet.create({
     flexWrap: "wrap",
     gap: 8,
   },
-  customerName: {
-    fontSize: 14,
-    fontWeight: "600",
-    flexShrink: 1,
+  collapsedItemsPreview: {
+    fontSize: 13,
+    fontWeight: "700",
   },
   expandedPanel: {
     marginTop: 6,

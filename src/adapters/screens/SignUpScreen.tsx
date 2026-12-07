@@ -1,7 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
   KeyboardAvoidingView,
   Platform,
@@ -12,6 +12,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { Password } from "../../domain/value-objects/Password";
 import { BigButton } from "../../ui/BigButton";
 import { useAuth } from "../context/AuthContext";
 import { useAppTheme } from "../context/ThemeContext";
@@ -28,6 +29,9 @@ export function SignUpScreen() {
   const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const passwordRules = useMemo(() => Password.evaluate(password), [password]);
+  const isPasswordStrong = passwordRules.every((rule) => rule.met);
 
   const handleRegister = async () => {
     setErrorMessage(null);
@@ -148,7 +152,7 @@ export function SignUpScreen() {
 
             <View style={styles.fieldGroup}>
               <Text style={[styles.label, { color: colors.textPrimary }]}>
-                Senha (mínimo 6 caracteres)
+                Senha forte
               </Text>
               <View
                 style={[
@@ -178,6 +182,30 @@ export function SignUpScreen() {
                   />
                 </Pressable>
               </View>
+
+              <View testID="password-strength-checklist" style={{ gap: 4, marginTop: 4 }}>
+                {passwordRules.map((rule) => (
+                  <View
+                    key={rule.key}
+                    style={{ flexDirection: "row", alignItems: "center", gap: 6 }}
+                  >
+                    <Ionicons
+                      name={rule.met ? "checkmark-circle" : "ellipse-outline"}
+                      size={16}
+                      color={rule.met ? colors.paidBorder : colors.textMuted}
+                    />
+                    <Text
+                      style={{
+                        fontSize: 13,
+                        fontWeight: "700",
+                        color: rule.met ? colors.paidText : colors.textSecondary,
+                      }}
+                    >
+                      {rule.label}
+                    </Text>
+                  </View>
+                ))}
+              </View>
             </View>
 
             <BigButton
@@ -187,7 +215,7 @@ export function SignUpScreen() {
               colors={colors}
               variant="primary"
               loading={isSubmitting}
-              disabled={username.trim().length < 2 || !email.trim() || password.length < 6}
+              disabled={username.trim().length < 2 || !email.trim() || !isPasswordStrong}
               onPress={handleRegister}
             />
           </View>

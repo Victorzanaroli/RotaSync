@@ -5,6 +5,8 @@ import { INotificationGateway } from "../../domain/repositories/IDeviceGateways"
 
 const CHANNEL_ID = "rotasync-active-delivery";
 const ACTIVE_NOTIFICATION_ID = "rotasync-current-stop";
+export const DELIVERY_NOTIFICATION_CATEGORY = "rotasync-delivery-actions";
+export const RETURN_TO_APP_ACTION = "RETURN_TO_ROTASYNC";
 
 let handlerConfigured = false;
 
@@ -22,9 +24,10 @@ function ensureForegroundNotificationHandler() {
 }
 
 /**
- * Resumo fixo no topo do celular durante o uso do GPS externo (SPEC 2 e 4.4.2):
- * Dispara notificação prioritária e persistente contendo status de pagamento (PAGO vs COBRAR + troco),
- * endereço e lista de itens do pedido ativo.
+ * Resumo fixo e interativo no topo do celular durante o uso do GPS externo (SPEC 2 e 4.4.2):
+ * - Exibe cliente, endereço, status de pagamento (PAGO vs COBRAR + troco) e itens do pedido.
+ * - Tocar na notificação ou no botão "↩️ Voltar ao RotaSync" traz o entregador
+ *   diretamente de volta à tela de Entrega Ativa para confirmar a entrega!
  */
 export class ExpoNotificationGateway implements INotificationGateway {
   private channelReady = false;
@@ -41,15 +44,29 @@ export class ExpoNotificationGateway implements INotificationGateway {
     }
     if (!granted) return false;
 
-    if (Platform.OS === "android" && !this.channelReady) {
-      await Notifications.setNotificationChannelAsync(CHANNEL_ID, {
-        name: "Resumo da Entrega Ativa",
-        description: "Mantém o status de pagamento e itens visíveis no topo durante o GPS",
-        importance: Notifications.AndroidImportance.HIGH,
-        lightColor: "#F59E0B",
-        lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
-        enableVibrate: false,
-      });
+    if (!this.channelReady) {
+      if (Platform.OS === "android") {
+        await Notifications.setNotificationChannelAsync(CHANNEL_ID, {
+          name: "Resumo da Entrega Ativa",
+          description:
+            "Mantém os dados do pedido e o atalho de retorno ao RotaSync fixos no topo durante o GPS",
+          importance: Notifications.AndroidImportance.HIGH,
+          lightColor: "#F59E0B",
+          lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+          enableVibrate: false,
+        });
+      }
+
+      await Notifications.setNotificationCategoryAsync(DELIVERY_NOTIFICATION_CATEGORY, [
+        {
+          identifier: RETURN_TO_APP_ACTION,
+          buttonTitle: "↩️ Voltar ao RotaSync",
+          options: {
+            opensAppToForeground: true,
+          },
+        },
+      ]).catch(() => undefined);
+
       this.channelReady = true;
     }
 
@@ -77,7 +94,11 @@ export class ExpoNotificationGateway implements INotificationGateway {
       ? `🏪 Retorno à Loja • Divino Sabor`
       : `${statusIcon} ${progressLabel} • ${stop.payment.badgeLabel}`;
 
-    const lines: string[] = [`📍 ${stop.address.fullDisplay}`];
+    const lines: string[] = [];
+    if (!stop.isStoreReturn && stop.customerName) {
+      lines.push(`👤 ${stop.customerName}`);
+    }
+    lines.push(`📍 ${stop.address.fullDisplay}`);
     if (!stop.isStoreReturn && !stop.payment.isPaid) {
       lines.push(`💵 ${stop.payment.detailLabel}`);
     }
@@ -85,6 +106,7 @@ export class ExpoNotificationGateway implements INotificationGateway {
     if (stop.notes && !stop.isStoreReturn) {
       lines.push(`📝 Obs: ${stop.notes}`);
     }
+    lines.push("↩️ Toque aqui para voltar ao RotaSync e confirmar");
 
     await Notifications.scheduleNotificationAsync({
       identifier: ACTIVE_NOTIFICATION_ID,
@@ -94,6 +116,8 @@ export class ExpoNotificationGateway implements INotificationGateway {
         sticky: true,
         autoDismiss: false,
         color: "#F59E0B",
+        categoryIdentifier: DELIVERY_NOTIFICATION_CATEGORY,
+        data: { route: "/active-delivery", stopId: stop.id },
         priority: Notifications.AndroidNotificationPriority.MAX,
         ...(Platform.OS === "android" ? { channelId: CHANNEL_ID } : {}),
       },

@@ -1,7 +1,9 @@
-import { Stack } from "expo-router";
+import * as Notifications from "expo-notifications";
+import { Stack, useRouter } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import React, { useEffect } from "react";
+import { Platform } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { AuthProvider, useAuth } from "@/adapters/context/AuthContext";
@@ -11,6 +13,7 @@ import { ThemeProvider, useAppTheme } from "@/adapters/context/ThemeContext";
 SplashScreen.preventAutoHideAsync().catch(() => undefined);
 
 function RootNavigator() {
+  const router = useRouter();
   const { courier, isLoadingSession } = useAuth();
   const { colors } = useAppTheme();
 
@@ -19,6 +22,20 @@ function RootNavigator() {
       SplashScreen.hideAsync().catch(() => undefined);
     }
   }, [isLoadingSession]);
+
+  // Ao tocar na notificação fixa no topo (ou no botão "Voltar ao RotaSync"), leva direto à Entrega Ativa
+  useEffect(() => {
+    if (Platform.OS === "web" || !courier) return;
+    const sub = Notifications.addNotificationResponseReceivedListener((response) => {
+      const targetRoute = response.notification.request.content.data?.route;
+      if (targetRoute === "/active-delivery") {
+        router.navigate("/active-delivery");
+      }
+    });
+    return () => {
+      sub.remove();
+    };
+  }, [courier, router]);
 
   if (isLoadingSession) {
     return null;

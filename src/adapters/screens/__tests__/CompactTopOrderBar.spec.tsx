@@ -38,13 +38,15 @@ describe("CompactTopOrderBar UI (SPEC 4.4.1)", () => {
       />
     );
 
-    // Estado recolhido (padrão): exibe parada, endereço e badge de cobrança, mas oculta lista completa de pizzas
+    // Estado recolhido (padrão): exibe parada, nome do cliente, endereço, status de pagamento e prévia dos itens
     expect(getByText("Entrega 1 de 3")).toBeTruthy();
+    expect(getByText("Juliana Alves")).toBeTruthy();
     expect(getByText(/Rua Presidente Antônio Carlos, 320/)).toBeTruthy();
     expect(getByText("COBRAR • Dinheiro • R$ 74,00")).toBeTruthy();
-    expect(queryByText("1x Pizza Grande Frango c/ Catupiry")).toBeNull();
+    expect(getByTestId("collapsed-items-preview")).toBeTruthy();
+    expect(queryByText("Portão lateral preto")).toBeNull();
 
-    // 1 toque para expandir detalhes
+    // 1 toque para expandir detalhes completos (itens, observações e troco)
     await fireEvent.press(getByTestId("toggle-order-details-btn"));
 
     expect(getByText("1x Pizza Grande Frango c/ Catupiry")).toBeTruthy();

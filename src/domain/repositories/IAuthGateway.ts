@@ -24,4 +24,5 @@ export interface IAuthGateway {
   signOut(): Promise<void>;
   getCurrentCourier(): Promise<Courier | null>;
   updatePreferences(input: UpdateCourierPreferencesInput): Promise<Courier>;
+  deleteAccount(courierId: string): Promise<void>;
 }

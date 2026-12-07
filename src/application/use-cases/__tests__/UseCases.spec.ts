@@ -38,7 +38,7 @@ describe("Application Use Cases (TDD with In-Memory Fakes)", () => {
       const courier = await register.execute({
         username: "lucas_moto",
         email: "lucas@divinosabor.com",
-        password: "123456",
+        password: "Moto@2026",
       });
 
       expect(courier.themePreference).toBe("dark");
@@ -50,7 +50,7 @@ describe("Application Use Cases (TDD with In-Memory Fakes)", () => {
         courierId: courier.id,
         enable: true,
         identifierForStorage: courier.email.value,
-        passwordForStorage: "123456",
+        passwordForStorage: "Moto@2026",
       });
       expect(updated.biometricEnabled).toBe(true);
 
@@ -75,7 +75,7 @@ describe("Application Use Cases (TDD with In-Memory Fakes)", () => {
       const courier = await new RegisterCourierUseCase(auth).execute({
         username: "pedro",
         email: "pedro@divinosabor.com",
-        password: "123456",
+        password: "Moto@2026",
       });
 
       const toggleBio = new ToggleFingerprintLoginUseCase(auth, bio);
@@ -84,7 +84,7 @@ describe("Application Use Cases (TDD with In-Memory Fakes)", () => {
           courierId: courier.id,
           enable: true,
           identifierForStorage: "pedro",
-          passwordForStorage: "123456",
+          passwordForStorage: "Moto@2026",
         })
       ).rejects.toThrow(/impressão digital/i);
     });
@@ -94,7 +94,7 @@ describe("Application Use Cases (TDD with In-Memory Fakes)", () => {
       const courier = await new RegisterCourierUseCase(auth).execute({
         username: "marcos",
         email: "marcos@divinosabor.com",
-        password: "123456",
+        password: "Moto@2026",
       });
 
       const updatePrefs = new UpdateCourierPreferencesUseCase(auth);
@@ -108,17 +108,27 @@ describe("Application Use Cases (TDD with In-Memory Fakes)", () => {
       expect(updated.preferredGps).toBe("waze");
     });
 
+    it("rejects weak passwords on sign-up (requires upper, lower, number and special char)", async () => {
+      const register = new RegisterCourierUseCase(new FakeAuthGateway());
+      await expect(
+        register.execute({ username: "fraco", email: "fraco@divinosabor.com", password: "123456" })
+      ).rejects.toThrow(/Senha fraca/);
+      await expect(
+        register.execute({ username: "fraco", email: "fraco@divinosabor.com", password: "moto2026" })
+      ).rejects.toThrow(/maiúscula/);
+    });
+
     it("allows login with either username or email", async () => {
       const auth = new FakeAuthGateway();
       await new RegisterCourierUseCase(auth).execute({
         username: "motoboy01",
         email: "m1@divinosabor.com",
-        password: "secret",
+        password: "Secret#99",
       });
       await auth.signOut();
 
       const login = new LoginCourierUseCase(auth, new FakeBiometricGateway());
-      const byUsername = await login.execute({ identifier: "MOTOBOY01", password: "secret" });
+      const byUsername = await login.execute({ identifier: "MOTOBOY01", password: "Secret#99" });
       expect(byUsername.email.value).toBe("m1@divinosabor.com");
     });
   });
@@ -136,7 +146,7 @@ describe("Application Use Cases (TDD with In-Memory Fakes)", () => {
       const courier = await new RegisterCourierUseCase(auth).execute({
         username: "lucas",
         email: "lucas@divinosabor.com",
-        password: "123456",
+        password: "Moto@2026",
       });
 
       geocoder.customCoords.set("Longe", Coordinates.create(-21.578, -45.452));

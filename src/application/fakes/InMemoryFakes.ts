@@ -94,6 +94,13 @@ export class FakeAuthGateway implements IAuthGateway {
     }
     return entry.courier;
   }
+
+  async deleteAccount(courierId: string): Promise<void> {
+    this.users.delete(courierId);
+    if (this.currentId === courierId) {
+      this.currentId = null;
+    }
+  }
 }
 
 export class FakeBiometricGateway implements IBiometricGateway {

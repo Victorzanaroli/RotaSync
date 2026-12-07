@@ -1,6 +1,7 @@
 import { Courier, GpsAppPreference, ThemeMode } from "../../domain/entities/Courier";
 import { IAuthGateway, SignInInput, SignUpInput } from "../../domain/repositories/IAuthGateway";
 import { IBiometricGateway } from "../../domain/repositories/IBiometricGateway";
+import { Password } from "../../domain/value-objects/Password";
 
 export class RegisterCourierUseCase {
   constructor(private readonly authGateway: IAuthGateway) {}
@@ -9,9 +10,7 @@ export class RegisterCourierUseCase {
     if (!input.username || input.username.trim().length < 2) {
       throw new Error("Informe um nome de usuário com pelo menos 2 caracteres.");
     }
-    if (!input.password || input.password.length < 6) {
-      throw new Error("A senha deve ter pelo menos 6 caracteres.");
-    }
+    Password.create(input.password);
     return this.authGateway.signUp({
       username: input.username.trim(),
       email: input.email.trim(),
@@ -169,5 +168,21 @@ export class LogoutCourierUseCase {
       await this.notificationGateway.dismissActiveDeliverySummary();
     }
     await this.authGateway.signOut();
+  }
+}
+
+export class DeleteCourierAccountUseCase {
+  constructor(
+    private readonly authGateway: IAuthGateway,
+    private readonly biometricGateway: IBiometricGateway,
+    private readonly notificationGateway?: { dismissActiveDeliverySummary(): Promise<void> }
+  ) {}
+
+  async execute(courierId: string): Promise<void> {
+    if (this.notificationGateway) {
+      await this.notificationGateway.dismissActiveDeliverySummary();
+    }
+    await this.biometricGateway.clearCredentials();
+    await this.authGateway.deleteAccount(courierId);
   }
 }

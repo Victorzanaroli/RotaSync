@@ -1,7 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import React, { useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import React, { useCallback, useEffect, useState } from "react";
+import { BackHandler, Pressable, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { GpsAppPreference } from "../../domain/entities/Courier";
 import { BigButton } from "../../ui/BigButton";
@@ -29,6 +29,23 @@ export function ActiveDeliveryScreen() {
   const preferredGps: GpsAppPreference = courier?.preferredGps ?? "google_maps";
   const alternateGps: GpsAppPreference =
     preferredGps === "google_maps" ? "waze" : "google_maps";
+
+  const handleGoBack = useCallback(() => {
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace("/");
+    }
+  }, [router]);
+
+  // Garante que o botão físico Voltar do Android sempre retorne à fila de entregas
+  useEffect(() => {
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      handleGoBack();
+      return true;
+    });
+    return () => sub.remove();
+  }, [handleGoBack]);
 
   const handleOpenGps = async (gps: GpsAppPreference) => {
     await launchExternalNavigation(gps);
@@ -85,7 +102,7 @@ export function ActiveDeliveryScreen() {
         stop={activeStop}
         progressLabel={batch.activeProgressLabel}
         colors={colors}
-        onBackPress={() => router.back()}
+        onBackPress={handleGoBack}
       />
 
       {/* 2. Área Principal: Mapa Ocupando Maior Parte da Tela (SPEC 4.4.2) */}

@@ -9,6 +9,7 @@ import { FreeReceiptOcrGateway } from "../../infra/ocr/FreeReceiptOcrGateway";
 import { NominatimGeocodingGateway } from "../../infra/routing/NominatimGeocodingGateway";
 import { OsrmRouteOptimizerGateway } from "../../infra/routing/OsrmRouteOptimizerGateway";
 import {
+  DeleteCourierAccountUseCase,
   LoginCourierUseCase,
   LoginWithFingerprintUseCase,
   LogoutCourierUseCase,
@@ -55,6 +56,11 @@ export function makeAppContainer() {
       toggleFingerprintLogin: new ToggleFingerprintLoginUseCase(authGateway, biometricGateway),
       updatePreferences: new UpdateCourierPreferencesUseCase(authGateway),
       logoutCourier: new LogoutCourierUseCase(authGateway, notificationGateway),
+      deleteAccount: new DeleteCourierAccountUseCase(
+        authGateway,
+        biometricGateway,
+        notificationGateway
+      ),
     },
     deliveryUseCases: {
       getOrCreateActiveBatch: new GetOrCreateActiveBatchUseCase(batchRepository),

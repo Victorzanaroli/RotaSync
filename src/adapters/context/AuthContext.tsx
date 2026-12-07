@@ -21,6 +21,7 @@ export interface AuthContextData {
   signUp: (username: string, email: string, password: string) => Promise<void>;
   signInWithFingerprint: () => Promise<void>;
   signOut: () => Promise<void>;
+  deleteAccount: () => Promise<void>;
   updateTheme: (theme: ThemeMode) => Promise<void>;
   updatePreferredGps: (gps: GpsAppPreference) => Promise<void>;
   toggleFingerprint: (enable: boolean, currentPassword?: string) => Promise<void>;
@@ -120,6 +121,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await refreshFingerprintStatus();
   }, [container, refreshFingerprintStatus]);
 
+  const deleteAccount = useCallback(async () => {
+    if (!courier) return;
+    await container.authUseCases.deleteAccount.execute(courier.id);
+    setCourier(null);
+    await refreshFingerprintStatus();
+  }, [container, courier, refreshFingerprintStatus]);
+
   const updateTheme = useCallback(
     async (theme: ThemeMode) => {
       await setThemeMode(theme);
@@ -172,6 +180,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       signUp,
       signInWithFingerprint,
       signOut,
+      deleteAccount,
       updateTheme,
       updatePreferredGps,
       toggleFingerprint,
@@ -187,6 +196,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       signUp,
       signInWithFingerprint,
       signOut,
+      deleteAccount,
       updateTheme,
       updatePreferredGps,
       toggleFingerprint,
