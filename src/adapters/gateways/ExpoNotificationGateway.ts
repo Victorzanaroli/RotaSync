@@ -3,8 +3,8 @@ import { Platform } from "react-native";
 import { DeliveryStop } from "../../domain/entities/DeliveryStop";
 import { INotificationGateway } from "../../domain/repositories/IDeviceGateways";
 
-const CHANNEL_ID = "roatsync-active-delivery";
-const ACTIVE_NOTIFICATION_ID = "roatsync-current-stop";
+const CHANNEL_ID = "rotasync-active-delivery";
+const ACTIVE_NOTIFICATION_ID = "rotasync-current-stop";
 
 let handlerConfigured = false;
 

@@ -10,7 +10,7 @@ export async function getSqliteDb(): Promise<SQLite.SQLiteDatabase> {
 }
 
 async function initializeDatabase(): Promise<SQLite.SQLiteDatabase> {
-  const db = await SQLite.openDatabaseAsync("roatsync.db");
+  const db = await SQLite.openDatabaseAsync("rotasync.db");
 
   await db.execAsync(`
     PRAGMA journal_mode = WAL;

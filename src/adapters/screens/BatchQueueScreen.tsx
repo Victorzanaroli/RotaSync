@@ -121,7 +121,7 @@ export function BatchQueueScreen() {
               style={[styles.headerTitle, { color: colors.textPrimary }]}
               numberOfLines={1}
             >
-              RoatSync
+              RotaSync
             </Text>
             <Text
               style={[styles.headerSub, { color: colors.primary }]}

@@ -1,5 +1,5 @@
 -- ============================================================================
--- ROATSYNC — SCHEMA SUPABASE COM RLS AUDITADO (Projeto: mcnbkpvxqpsrfkozfyjg)
+-- ROTASYNC — SCHEMA SUPABASE COM RLS AUDITADO (Projeto: mcnbkpvxqpsrfkozfyjg)
 -- Segue estritamente o checklist oficial Supabase Security & RLS
 -- ============================================================================
 

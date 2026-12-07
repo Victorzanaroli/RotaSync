@@ -1,11 +1,11 @@
 {
   "expo": {
-    "name": "RoatSync",
-    "slug": "roatsync",
+    "name": "RotaSync",
+    "slug": "rotasync",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "roatsync",
+    "scheme": "rotasync",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "splash": {
@@ -15,7 +15,7 @@
     },
     "ios": {
       "supportsTablet": false,
-      "bundleIdentifier": "com.roatsync.app",
+      "bundleIdentifier": "com.rotasync.app",
       "infoPlist": {
         "NSFaceIDUsageDescription": "Este aplicativo utiliza exclusivamente leitura de impressão digital nos dispositivos compatíveis.",
         "NSCameraUsageDescription": "Usamos a câmera para fotografar as notinhas de entrega e extrair o endereço e itens automaticamente.",
@@ -24,7 +24,7 @@
       }
     },
     "android": {
-      "package": "com.roatsync.app",
+      "package": "com.rotasync.app",
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/adaptive-icon.png",
         "backgroundColor": "#FFFFFF"

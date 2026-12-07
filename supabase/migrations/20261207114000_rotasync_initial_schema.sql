@@ -1,4 +1,4 @@
--- Migration Inicial RoatSync (Projeto Supabase: mcnbkpvxqpsrfkozfyjg)
+-- Migration Inicial RotaSync (Projeto Supabase: mcnbkpvxqpsrfkozfyjg)
 
 create table if not exists public.courier_profiles (
   id uuid primary key references auth.users(id) on delete cascade,

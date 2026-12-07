@@ -3,7 +3,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useS
 import { ThemeMode } from "../../domain/entities/Courier";
 import { AppThemeColors, DARK_THEME_COLORS, getThemeColors } from "../../ui/theme/colors";
 
-const LOCAL_THEME_KEY = "roatsync_theme_mode";
+const LOCAL_THEME_KEY = "rotasync_theme_mode";
 
 export interface ThemeContextData {
   themeMode: ThemeMode;

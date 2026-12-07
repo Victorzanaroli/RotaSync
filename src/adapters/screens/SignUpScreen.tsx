@@ -63,7 +63,7 @@ export function SignUpScreen() {
               Cadastro de Entregador
             </Text>
             <Text style={[styles.appSubtitle, { color: colors.textSecondary }]}>
-              Crie seu acesso no RoatSync para escanear notinhas e otimizar entregas da Divino Sabor.
+              Crie seu acesso no RotaSync para escanear notinhas e otimizar entregas da Divino Sabor.
             </Text>
           </View>
 

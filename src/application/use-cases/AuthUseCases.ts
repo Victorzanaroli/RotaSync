@@ -73,7 +73,7 @@ export class LoginWithFingerprintUseCase {
     }
 
     const authenticated = await this.biometricGateway.authenticateWithFingerprint(
-      `Entrar como ${saved.username} no RoatSync`
+      `Entrar como ${saved.username} no RotaSync`
     );
 
     if (!authenticated) {

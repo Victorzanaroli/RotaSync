@@ -107,7 +107,7 @@ export function SignInScreen() {
               contentFit="contain"
             />
             <Text style={[styles.appTitle, { color: colors.textPrimary }]}>
-              RoatSync
+              RotaSync
             </Text>
             <Text style={[styles.appSubtitle, { color: colors.textSecondary }]}>
               Entregas Inteligentes • Divino Sabor (Varginha - MG)

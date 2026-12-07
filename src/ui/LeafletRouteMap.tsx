@@ -216,7 +216,7 @@ export function LeafletRouteMap({
     return (
       <View style={[styles.webFallback, { backgroundColor: colors.surfaceElevated }]}>
         <Text style={[styles.webFallbackTitle, { color: colors.textPrimary }]}>
-          Mapa Otimizado RoatSync ({themeMode === "dark" ? "CartoDB Dark" : "CartoDB Light"})
+          Mapa Otimizado RotaSync ({themeMode === "dark" ? "CartoDB Dark" : "CartoDB Light"})
         </Text>
         <Text style={[styles.webFallbackSub, { color: colors.textSecondary }]}>
           {stops.length} paradas programadas • Abra no Expo Go / APK para visualizar o Leaflet interativo.

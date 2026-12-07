@@ -42,7 +42,7 @@ export class NominatimGeocodingGateway implements IGeocodingGateway {
         headers: {
           Accept: "application/json",
           "Accept-Language": "pt-BR,pt;q=0.9",
-          "User-Agent": "RoatSync/1.0 (DivinoSabor-Varginha-MG; gratuito)",
+          "User-Agent": "RotaSync/1.0 (DivinoSabor-Varginha-MG; gratuito)",
         },
         signal: controller.signal,
       });

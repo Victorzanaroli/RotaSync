@@ -1,4 +1,4 @@
-# 🛵⚡ RoatSync
+# 🛵⚡ RotaSync
 
 Aplicativo mobile (**React Native + Expo SDK 58 + TypeScript**) desenvolvido com **Clean Architecture, DDD, TDD e Design Centrado no Usuário (DCU)** para otimização inteligente de rotas de entregas — configurado com base operacional na **Divino Sabor — Lanchonete & Pizzaria** (**Rua Noruega, 310 - Jardim Andere, Varginha - MG**).
 

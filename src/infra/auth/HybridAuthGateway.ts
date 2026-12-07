@@ -11,8 +11,8 @@ import { Email } from "../../domain/value-objects/Email";
 import { getSqliteDb } from "../db/sqliteClient";
 import { getSupabaseClient } from "../supabase/supabaseClient";
 
-const ACTIVE_SESSION_KEY = "roatsync_active_courier_id";
-const PASSWORD_PEPPER = "RoatSync@DivinoSabor2015";
+const ACTIVE_SESSION_KEY = "rotasync_active_courier_id";
+const PASSWORD_PEPPER = "RotaSync@DivinoSabor2015";
 
 interface CourierRow {
   id: string;

@@ -7,7 +7,7 @@ import {
   StoredBiometricCredentials,
 } from "../../domain/repositories/IBiometricGateway";
 
-const BIOMETRIC_VAULT_KEY = "roatsync_fingerprint_vault_v1";
+const BIOMETRIC_VAULT_KEY = "rotasync_fingerprint_vault_v1";
 
 /**
  * Implementação restrita exclusivamente à impressão digital (SPEC 2 e 4.1):
