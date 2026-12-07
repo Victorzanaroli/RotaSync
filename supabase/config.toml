@@ -1,0 +1,12 @@
+# RoatSync — Configuração do Projeto Supabase Vinculado
+project_id = "mcnbkpvxqpsrfkozfyjg"
+
+[api]
+enabled = true
+schemas = ["public"]
+extra_search_path = ["public", "extensions"]
+max_rows = 1000
+
+[auth]
+enabled = true
+enable_signup = true

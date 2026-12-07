@@ -1,0 +1,232 @@
+import { StyleSheet } from "react-native";
+
+export const batchQueueStyles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+  },
+  header: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    gap: 10,
+  },
+  headerLeft: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    flexShrink: 1,
+  },
+  headerLogo: {
+    width: 44,
+    height: 44,
+    borderRadius: 11,
+  },
+  headerTitle: {
+    fontSize: 18,
+    fontWeight: "900",
+  },
+  headerSub: {
+    fontSize: 12,
+    fontWeight: "700",
+  },
+  themeIconBtn: {
+    width: 42,
+    height: 42,
+    borderRadius: 12,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  listContent: {
+    padding: 16,
+    gap: 14,
+    paddingBottom: 120,
+  },
+  activeRouteBanner: {
+    borderRadius: 18,
+    padding: 15,
+    borderWidth: 2,
+    gap: 10,
+  },
+  activeBannerTitle: {
+    fontSize: 16,
+    fontWeight: "900",
+  },
+  activeBannerDesc: {
+    fontSize: 13,
+    fontWeight: "600",
+  },
+  captureCard: {
+    borderRadius: 18,
+    padding: 15,
+    borderWidth: 1,
+    gap: 12,
+  },
+  captureSectionTitle: {
+    fontSize: 14,
+    fontWeight: "800",
+  },
+  secondaryRow: {
+    flexDirection: "row",
+    gap: 10,
+  },
+  ocrLoadingBox: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    padding: 13,
+    borderRadius: 14,
+    borderWidth: 1,
+  },
+  ocrLoadingText: {
+    fontSize: 14,
+    fontWeight: "800",
+    flexShrink: 1,
+  },
+  errorAlert: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    padding: 12,
+    borderRadius: 14,
+    borderWidth: 1,
+  },
+  errorAlertText: {
+    flex: 1,
+    fontSize: 13,
+    fontWeight: "700",
+  },
+  queueHeaderRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginTop: 4,
+  },
+  queueTitle: {
+    fontSize: 16,
+    fontWeight: "900",
+  },
+  clearText: {
+    fontSize: 13,
+    fontWeight: "800",
+  },
+  emptyCard: {
+    borderRadius: 18,
+    borderWidth: 1,
+    borderStyle: "dashed",
+    padding: 24,
+    alignItems: "center",
+    gap: 10,
+  },
+  emptyTitle: {
+    fontSize: 17,
+    fontWeight: "900",
+    textAlign: "center",
+  },
+  emptySteps: {
+    fontSize: 14,
+    fontWeight: "600",
+    textAlign: "center",
+    lineHeight: 21,
+  },
+  stopCard: {
+    borderRadius: 16,
+    padding: 14,
+    borderWidth: 1,
+    gap: 9,
+  },
+  stopTopRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  stopBadgeGroup: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    flexShrink: 1,
+  },
+  seqCircle: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  seqText: {
+    fontSize: 13,
+    fontWeight: "900",
+  },
+  stopOrderLabel: {
+    fontSize: 14,
+    fontWeight: "800",
+    flexShrink: 1,
+  },
+  stopActions: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  smallActionBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  stopAddress: {
+    fontSize: 16,
+    fontWeight: "800",
+    lineHeight: 21,
+  },
+  stopItemsPreview: {
+    fontSize: 13,
+    fontWeight: "600",
+    lineHeight: 18,
+  },
+  stopFooterRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    flexWrap: "wrap",
+    gap: 8,
+  },
+  geoTag: {
+    fontSize: 11,
+    fontWeight: "700",
+  },
+  storeReturnPreview: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    padding: 14,
+    borderRadius: 16,
+    borderWidth: 1,
+  },
+  storeReturnTextWrap: {
+    flex: 1,
+    gap: 2,
+  },
+  storeReturnTitle: {
+    fontSize: 14,
+    fontWeight: "900",
+  },
+  storeReturnAddr: {
+    fontSize: 12,
+    fontWeight: "600",
+  },
+  bottomDock: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 16,
+    borderTopWidth: 1,
+  },
+});

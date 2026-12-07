@@ -1,0 +1,91 @@
+{
+  "expo": {
+    "name": "RoatSync",
+    "slug": "roatsync",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/images/icon.png",
+    "scheme": "roatsync",
+    "userInterfaceStyle": "automatic",
+    "newArchEnabled": true,
+    "splash": {
+      "image": "./assets/images/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#0C0C0F"
+    },
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.roatsync.app",
+      "infoPlist": {
+        "NSFaceIDUsageDescription": "Este aplicativo utiliza exclusivamente leitura de impressão digital nos dispositivos compatíveis.",
+        "NSCameraUsageDescription": "Usamos a câmera para fotografar as notinhas de entrega e extrair o endereço e itens automaticamente.",
+        "NSPhotoLibraryUsageDescription": "Usamos a galeria para selecionar fotos de notinhas de entrega.",
+        "NSLocationWhenInUseUsageDescription": "Usamos sua localização para mostrar sua posição na rota otimizada e recalcular a próxima entrega."
+      }
+    },
+    "android": {
+      "package": "com.roatsync.app",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/images/adaptive-icon.png",
+        "backgroundColor": "#FFFFFF"
+      },
+      "permissions": [
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION",
+        "CAMERA",
+        "USE_BIOMETRIC",
+        "USE_FINGERPRINT",
+        "VIBRATE",
+        "POST_NOTIFICATIONS"
+      ]
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "static",
+      "favicon": "./assets/images/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      "expo-sqlite",
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Usamos autenticação biométrica por impressão digital para acesso rápido."
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Usamos a câmera para fotografar as notinhas dos pedidos da Divino Sabor."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Usamos suas fotos para importar notinhas dos pedidos.",
+          "cameraPermission": "Usamos a câmera para fotografar notinhas dos pedidos."
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Usamos sua localização para acompanhar sua entrega em tempo real no mapa."
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/images/icon.png",
+          "color": "#F59E0B"
+        }
+      ],
+      "expo-status-bar",
+      "expo-splash-screen",
+      "expo-image"
+    ],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}
