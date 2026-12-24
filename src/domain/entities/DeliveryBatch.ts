@@ -1,12 +1,13 @@
-import { DIVINO_SABOR_STORE } from "../constants/store";
-import { Coordinates } from "../value-objects/Coordinates";
+import { CompanyBaseInfo } from "./Company";
 import { DeliveryStop } from "./DeliveryStop";
 
 export type BatchStatus = "DRAFT" | "IN_PROGRESS" | "COMPLETED";
 
 export class DeliveryBatch {
   public readonly id: string;
+  public readonly companyId: string;
   public readonly courierId: string;
+  public readonly courierName: string;
   private _status: BatchStatus;
   private _stops: DeliveryStop[];
   private _routePolyline: [number, number][];
@@ -17,7 +18,9 @@ export class DeliveryBatch {
 
   private constructor(params: {
     id: string;
+    companyId: string;
     courierId: string;
+    courierName: string;
     status: BatchStatus;
     stops: DeliveryStop[];
     routePolyline: [number, number][];
@@ -27,7 +30,9 @@ export class DeliveryBatch {
     completedAt: string | null;
   }) {
     this.id = params.id;
+    this.companyId = params.companyId;
     this.courierId = params.courierId;
+    this.courierName = params.courierName;
     this._status = params.status;
     this._stops = params.stops;
     this._routePolyline = params.routePolyline;
@@ -37,13 +42,20 @@ export class DeliveryBatch {
     this._completedAt = params.completedAt;
   }
 
-  static create(id: string, courierId: string): DeliveryBatch {
+  static create(
+    id: string,
+    courierId: string,
+    companyId = "default-company",
+    courierName = ""
+  ): DeliveryBatch {
     if (!id || !courierId) {
       throw new Error("ID do lote e do entregador são obrigatórios.");
     }
     return new DeliveryBatch({
       id,
+      companyId,
       courierId,
+      courierName,
       status: "DRAFT",
       stops: [],
       routePolyline: [],
@@ -56,7 +68,9 @@ export class DeliveryBatch {
 
   static restore(params: {
     id: string;
+    companyId?: string;
     courierId: string;
+    courierName?: string;
     status: BatchStatus;
     stops: DeliveryStop[];
     routePolyline?: [number, number][];
@@ -68,7 +82,9 @@ export class DeliveryBatch {
     const sorted = [...params.stops].sort((a, b) => a.sequenceOrder - b.sequenceOrder);
     return new DeliveryBatch({
       id: params.id,
+      companyId: params.companyId ?? "default-company",
       courierId: params.courierId,
+      courierName: params.courierName ?? "",
       status: params.status,
       stops: sorted,
       routePolyline: params.routePolyline ?? [],
@@ -89,6 +105,10 @@ export class DeliveryBatch {
 
   get customerStops(): DeliveryStop[] {
     return this._stops.filter((s) => s.type === "CUSTOMER_DELIVERY");
+  }
+
+  get completedCustomerStopsCount(): number {
+    return this.customerStops.filter((s) => s.status === "COMPLETED").length;
   }
 
   get routePolyline(): readonly [number, number][] {
@@ -114,7 +134,7 @@ export class DeliveryBatch {
   get activeProgressLabel(): string {
     const active = this.activeStop;
     if (!active) return "Rota concluída";
-    if (active.isStoreReturn) return "Retorno à Loja";
+    if (active.isStoreReturn) return "Retorno à Base";
 
     const customers = this.customerStops;
     const index = customers.findIndex((s) => s.id === active.id);
@@ -126,7 +146,7 @@ export class DeliveryBatch {
       throw new Error("Não é possível adicionar pedidos a uma rota finalizada.");
     }
     if (stop.isStoreReturn) {
-      throw new Error("O retorno à loja é adicionado automaticamente na otimização.");
+      throw new Error("O retorno à base é adicionado automaticamente na otimização.");
     }
     stop.setSequenceOrder(this.customerStops.length + 1);
     this._stops = [...this.customerStops, stop];
@@ -146,7 +166,7 @@ export class DeliveryBatch {
 
   applyOptimizedOrder(
     orderedCustomerStopIds: string[],
-    storeCoordinates: Coordinates = DIVINO_SABOR_STORE.coordinates,
+    companyBase: CompanyBaseInfo,
     metrics?: {
       polyline?: [number, number][];
       distanceKm?: number;
@@ -168,7 +188,6 @@ export class DeliveryBatch {
         byId.delete(id);
       }
     }
-    // Garantir que nenhum pedido se perca mesmo se não veio na lista
     for (const remaining of byId.values()) {
       reordered.push(remaining);
     }
@@ -183,9 +202,9 @@ export class DeliveryBatch {
     });
 
     const returnStop = DeliveryStop.createStoreReturn(
-      `${this.id}-store-return`,
+      `${this.id}-base-return`,
       reordered.length + 1,
-      storeCoordinates,
+      companyBase,
       "PENDING"
     );
 

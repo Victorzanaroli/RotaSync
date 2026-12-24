@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useRef } from "react";
 import { Platform, StyleSheet, Text, View } from "react-native";
 import WebView from "react-native-webview";
-import { DIVINO_SABOR_STORE } from "../domain/constants/store";
+import { APP_PLATFORM } from "../domain/constants/defaults";
+import { CompanyBaseInfo } from "../domain/entities/Company";
 import { ThemeMode } from "../domain/entities/Courier";
 import { DeliveryStop } from "../domain/entities/DeliveryStop";
 import { Coordinates } from "../domain/value-objects/Coordinates";
@@ -10,18 +11,13 @@ import { AppThemeColors } from "./theme/colors";
 export interface LeafletRouteMapProps {
   themeMode: ThemeMode;
   colors: AppThemeColors;
+  companyBase?: CompanyBaseInfo | null;
   stops: readonly DeliveryStop[];
   activeStopId: string | null;
   polyline: readonly [number, number][];
   courierLocation: Coordinates | null;
 }
 
-/**
- * Mapa Interno 100% Gratuito via Leaflet + CartoDB (SPEC 2 e 4.4.2):
- * - Tema Escuro: CartoDB Dark Matter
- * - Tema Claro: CartoDB Positron
- * Troca os tiles e marcadores dinamicamente via injectJavaScript sem piscar a tela!
- */
 type TypedWebView = WebView<Record<string, unknown>>;
 const SafeWebView = WebView as unknown as React.ComponentType<
   React.ComponentProps<typeof WebView<Record<string, unknown>>> & {
@@ -32,6 +28,7 @@ const SafeWebView = WebView as unknown as React.ComponentType<
 export function LeafletRouteMap({
   themeMode,
   colors,
+  companyBase,
   stops,
   activeStopId,
   polyline,
@@ -40,14 +37,18 @@ export function LeafletRouteMap({
   const webViewRef = useRef<TypedWebView | null>(null);
 
   const mapPayload = useMemo(() => {
+    const baseCoords = companyBase?.baseCoordinates ?? APP_PLATFORM.fallbackMapCenter;
+    const baseName = companyBase?.name ?? "Base da Empresa";
+    const baseAddress = companyBase?.baseAddress.raw ?? "Endereço Base";
+
     const markers = stops
       .filter((s) => s.coordinates !== null)
       .map((s, idx) => ({
         id: s.id,
         lat: s.coordinates!.latitude,
         lng: s.coordinates!.longitude,
-        label: s.isStoreReturn ? "LOJA" : String(idx + 1),
-        title: s.isStoreReturn ? DIVINO_SABOR_STORE.shortName : s.address.raw,
+        label: s.isStoreReturn ? "BASE" : String(idx + 1),
+        title: s.isStoreReturn ? baseName : s.address.raw,
         isStore: s.isStoreReturn,
         isActive: s.id === activeStopId,
         isCompleted: s.status === "COMPLETED",
@@ -56,9 +57,11 @@ export function LeafletRouteMap({
     return {
       tileUrl: colors.mapTileUrl,
       themeMode,
-      store: {
-        lat: DIVINO_SABOR_STORE.coordinates.latitude,
-        lng: DIVINO_SABOR_STORE.coordinates.longitude,
+      base: {
+        lat: baseCoords.latitude,
+        lng: baseCoords.longitude,
+        name: baseName,
+        address: baseAddress,
       },
       courier: courierLocation
         ? { lat: courierLocation.latitude, lng: courierLocation.longitude }
@@ -66,9 +69,8 @@ export function LeafletRouteMap({
       markers,
       polyline,
     };
-  }, [colors.mapTileUrl, themeMode, stops, activeStopId, polyline, courierLocation]);
+  }, [colors.mapTileUrl, themeMode, companyBase, stops, activeStopId, polyline, courierLocation]);
 
-  // HTML inicial carregado apenas uma vez; atualizações posteriores entram via window.updateDivinoMap()
   const initialHtml = useMemo(() => {
     const serialized = JSON.stringify(mapPayload);
     return `<!DOCTYPE html>
@@ -79,7 +81,7 @@ export function LeafletRouteMap({
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <style>
-    html, body, #map { margin: 0; padding: 0; width: 100%; height: 100%; background: #0B0B0F; }
+    html, body, #map { margin: 0; padding: 0; width: 100%; height: 100%; background: #090D16; }
     .marker-pin {
       display: flex; align-items: center; justify-content: center;
       border-radius: 999px; font-family: -apple-system, BlinkMacSystemFont, sans-serif;
@@ -87,15 +89,15 @@ export function LeafletRouteMap({
       border: 2.5px solid #FFFFFF;
     }
     .pin-active {
-      width: 36px; height: 36px; background: #F59E0B; color: #09090B; font-size: 15px;
-      box-shadow: 0 0 0 6px rgba(245, 158, 11, 0.32), 0 4px 12px rgba(0,0,0,0.55);
+      width: 36px; height: 36px; background: #10B981; color: #042016; font-size: 15px;
+      box-shadow: 0 0 0 6px rgba(16, 185, 129, 0.34), 0 4px 12px rgba(0,0,0,0.55);
     }
     .pin-pending { width: 28px; height: 28px; background: #1E293B; color: #F8FAFC; }
     .pin-completed { width: 24px; height: 24px; background: #16A34A; color: #FFFFFF; opacity: 0.65; }
-    .pin-store { width: 34px; height: 34px; background: #DC2626; color: #FFFFFF; font-size: 11px; }
+    .pin-store { width: 38px; height: 38px; background: #0284C7; color: #FFFFFF; font-size: 10px; }
     .pin-courier {
-      width: 20px; height: 20px; border-radius: 999px; background: #3B82F6;
-      border: 3px solid #FFFFFF; box-shadow: 0 0 0 6px rgba(59, 130, 246, 0.35);
+      width: 20px; height: 20px; border-radius: 999px; background: #38BDF8;
+      border: 3px solid #FFFFFF; box-shadow: 0 0 0 6px rgba(56, 189, 248, 0.35);
     }
     .leaflet-control-attribution { font-size: 9px !important; opacity: 0.7; }
   </style>
@@ -104,7 +106,7 @@ export function LeafletRouteMap({
   <div id="map"></div>
   <script>
     const initial = ${serialized};
-    const map = L.map('map', { zoomControl: false }).setView([initial.store.lat, initial.store.lng], 14);
+    const map = L.map('map', { zoomControl: false }).setView([initial.base.lat, initial.base.lng], 14);
     L.control.zoom({ position: 'bottomright' }).addTo(map);
 
     let tileLayer = L.tileLayer(initial.tileUrl, {
@@ -115,8 +117,8 @@ export function LeafletRouteMap({
     const layerGroup = L.layerGroup().addTo(map);
     let hasFittedOnce = false;
 
-    window.updateDivinoMap = function(data) {
-      document.body.style.background = data.themeMode === 'light' ? '#F4F6F9' : '#0B0B0F';
+    window.updateRotaSyncMap = function(data) {
+      document.body.style.background = data.themeMode === 'light' ? '#F4F7FB' : '#090D16';
       if (data.tileUrl !== currentTileUrl) {
         currentTileUrl = data.tileUrl;
         tileLayer.setUrl(data.tileUrl);
@@ -127,26 +129,25 @@ export function LeafletRouteMap({
 
       if (Array.isArray(data.polyline) && data.polyline.length > 1) {
         L.polyline(data.polyline, {
-          color: '#F59E0B',
+          color: '#10B981',
           weight: 5,
-          opacity: 0.9
+          opacity: 0.92
         }).addTo(layerGroup);
         data.polyline.forEach(p => boundsPoints.push(p));
       }
 
-      // Marcador fixo da Loja Divino Sabor caso não esteja nos stops
-      const hasStoreStop = data.markers.some(m => m.isStore);
-      if (!hasStoreStop) {
-        const storeIcon = L.divIcon({
+      const hasBaseStop = data.markers.some(m => m.isStore);
+      if (!hasBaseStop) {
+        const baseIcon = L.divIcon({
           className: '',
-          html: '<div class="marker-pin pin-store">LOJA</div>',
-          iconSize: [34, 34],
-          iconAnchor: [17, 17]
+          html: '<div class="marker-pin pin-store">BASE</div>',
+          iconSize: [38, 38],
+          iconAnchor: [19, 19]
         });
-        L.marker([data.store.lat, data.store.lng], { icon: storeIcon })
-          .bindPopup('<b>Divino Sabor</b><br/>Rua Noruega, 310 - Jd. Andere')
+        L.marker([data.base.lat, data.base.lng], { icon: baseIcon })
+          .bindPopup('<b>' + data.base.name + '</b><br/>' + data.base.address)
           .addTo(layerGroup);
-        boundsPoints.push([data.store.lat, data.store.lng]);
+        boundsPoints.push([data.base.lat, data.base.lng]);
       }
 
       data.markers.forEach(m => {
@@ -157,7 +158,7 @@ export function LeafletRouteMap({
             : m.isCompleted
               ? 'marker-pin pin-completed'
               : 'marker-pin pin-pending';
-        const sz = m.isActive ? 36 : (m.isStore ? 34 : 28);
+        const sz = m.isActive ? 36 : (m.isStore ? 38 : 28);
         const icon = L.divIcon({
           className: '',
           html: '<div class="' + cls + '">' + m.label + '</div>',
@@ -197,7 +198,7 @@ export function LeafletRouteMap({
       }
     };
 
-    window.updateDivinoMap(initial);
+    window.updateRotaSyncMap(initial);
   </script>
 </body>
 </html>`;
@@ -206,7 +207,7 @@ export function LeafletRouteMap({
 
   useEffect(() => {
     if (Platform.OS === "web" || !webViewRef.current) return;
-    const js = `window.updateDivinoMap && window.updateDivinoMap(${JSON.stringify(
+    const js = `window.updateRotaSyncMap && window.updateRotaSyncMap(${JSON.stringify(
       mapPayload
     )}); true;`;
     webViewRef.current.injectJavaScript(js);

@@ -1,7 +1,7 @@
-import { DIVINO_SABOR_STORE } from "../constants/store";
 import { Coordinates } from "../value-objects/Coordinates";
 import { DeliveryAddress } from "../value-objects/DeliveryAddress";
 import { PaymentInfo } from "../value-objects/PaymentInfo";
+import { CompanyBaseInfo } from "./Company";
 
 export type StopType = "CUSTOMER_DELIVERY" | "STORE_RETURN";
 export type StopStatus = "PENDING" | "ACTIVE" | "COMPLETED";
@@ -92,19 +92,21 @@ export class DeliveryStop {
   static createStoreReturn(
     id: string,
     sequenceOrder: number,
-    storeCoordinates: Coordinates = DIVINO_SABOR_STORE.coordinates,
+    companyBase: CompanyBaseInfo,
     status: StopStatus = "PENDING",
     completedAt: string | null = null
   ): DeliveryStop {
     return new DeliveryStop({
       id,
       type: "STORE_RETURN",
-      orderNumber: "LOJA",
-      customerName: DIVINO_SABOR_STORE.shortName,
-      address: DeliveryAddress.create(DIVINO_SABOR_STORE.addressRaw),
-      coordinates: storeCoordinates,
-      itemsSummary: ["Retornar à loja Divino Sabor para conferência das notinhas e novos pedidos."],
-      notes: "Ponto de retorno obrigatório",
+      orderNumber: "BASE",
+      customerName: companyBase.name,
+      address: companyBase.baseAddress,
+      coordinates: companyBase.baseCoordinates,
+      itemsSummary: [
+        `Retornar à base (${companyBase.name}) para conferência das notinhas e novos pedidos.`,
+      ],
+      notes: "Endereço base configurado da empresa",
       payment: PaymentInfo.paid(),
       photoUri: null,
       sequenceOrder,
@@ -161,7 +163,7 @@ export class DeliveryStop {
     payment?: PaymentInfo;
   }): void {
     if (this.isStoreReturn) {
-      throw new Error("A parada fixa de retorno à loja não pode ser alterada.");
+      throw new Error("A parada fixa de retorno à base não pode ser alterada.");
     }
     if (params.orderNumber !== undefined) this._orderNumber = params.orderNumber.trim();
     if (params.customerName !== undefined) this._customerName = params.customerName.trim();

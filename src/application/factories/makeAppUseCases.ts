@@ -4,16 +4,26 @@ import { ExpoLocationGateway } from "../../adapters/gateways/ExpoLocationGateway
 import { ExpoNavigationLinkerGateway } from "../../adapters/gateways/ExpoNavigationLinkerGateway";
 import { ExpoNotificationGateway } from "../../adapters/gateways/ExpoNotificationGateway";
 import { HybridAuthGateway } from "../../infra/auth/HybridAuthGateway";
+import { HybridCompanyRepository } from "../../infra/company/HybridCompanyRepository";
 import { SqliteDeliveryBatchRepository } from "../../infra/db/SqliteDeliveryBatchRepository";
 import { FreeReceiptOcrGateway } from "../../infra/ocr/FreeReceiptOcrGateway";
 import { NominatimGeocodingGateway } from "../../infra/routing/NominatimGeocodingGateway";
 import { OsrmRouteOptimizerGateway } from "../../infra/routing/OsrmRouteOptimizerGateway";
+import { HybridTelemetryRepository } from "../../infra/telemetry/HybridTelemetryRepository";
+import {
+  AdminCreateCourierUseCase,
+  GetAdminDashboardUseCase,
+  UpdateCompanyBaseSettingsUseCase,
+  UpdateCourierAccountStatusUseCase,
+} from "../use-cases/AdminUseCases";
 import {
   DeleteCourierAccountUseCase,
+  ExportPersonalDataUseCase,
   LoginCourierUseCase,
   LoginWithFingerprintUseCase,
   LogoutCourierUseCase,
-  RegisterCourierUseCase,
+  RegisterCompanyAdminUseCase,
+  RegisterCourierRequestUseCase,
   ToggleFingerprintLoginUseCase,
   UpdateCourierPreferencesUseCase,
 } from "../use-cases/AuthUseCases";
@@ -24,14 +34,16 @@ import {
   GetOrCreateActiveBatchUseCase,
   LaunchActiveStopNavigationUseCase,
   OptimizeAndStartBatchRouteUseCase,
+  PublishCourierLiveLocationUseCase,
   RemoveStopFromBatchUseCase,
   ScanReceiptPhotoUseCase,
 } from "../use-cases/DeliveryUseCases";
 
-// Singletons de Infraestrutura / Gateways centralizados na Factory (agent-mobile.md 3.2)
-const authGateway = new HybridAuthGateway();
+const companyRepository = new HybridCompanyRepository();
+const authGateway = new HybridAuthGateway(companyRepository);
 const biometricGateway = new ExpoBiometricGateway();
 const batchRepository = new SqliteDeliveryBatchRepository();
+const telemetryRepository = new HybridTelemetryRepository();
 const geocodingGateway = new NominatimGeocodingGateway();
 const routeOptimizerGateway = new OsrmRouteOptimizerGateway();
 const receiptOcrGateway = new FreeReceiptOcrGateway();
@@ -44,22 +56,45 @@ export function makeAppContainer() {
   return {
     gateways: {
       authGateway,
+      companyRepository,
       biometricGateway,
       batchRepository,
+      telemetryRepository,
+      geocodingGateway,
       locationGateway,
       cameraPickerGateway,
     },
     authUseCases: {
-      registerCourier: new RegisterCourierUseCase(authGateway),
+      registerCompanyAdmin: new RegisterCompanyAdminUseCase(authGateway, geocodingGateway),
+      registerCourierRequest: new RegisterCourierRequestUseCase(authGateway),
       loginCourier: new LoginCourierUseCase(authGateway, biometricGateway),
       loginWithFingerprint: new LoginWithFingerprintUseCase(authGateway, biometricGateway),
       toggleFingerprintLogin: new ToggleFingerprintLoginUseCase(authGateway, biometricGateway),
       updatePreferences: new UpdateCourierPreferencesUseCase(authGateway),
-      logoutCourier: new LogoutCourierUseCase(authGateway, notificationGateway),
+      logoutCourier: new LogoutCourierUseCase(
+        authGateway,
+        telemetryRepository,
+        notificationGateway
+      ),
       deleteAccount: new DeleteCourierAccountUseCase(
         authGateway,
         biometricGateway,
+        telemetryRepository,
         notificationGateway
+      ),
+      exportPersonalData: new ExportPersonalDataUseCase(authGateway),
+    },
+    adminUseCases: {
+      getDashboard: new GetAdminDashboardUseCase(
+        companyRepository,
+        batchRepository,
+        telemetryRepository
+      ),
+      updateCourierStatus: new UpdateCourierAccountStatusUseCase(companyRepository),
+      createCourier: new AdminCreateCourierUseCase(authGateway),
+      updateCompanyBase: new UpdateCompanyBaseSettingsUseCase(
+        companyRepository,
+        geocodingGateway
       ),
     },
     deliveryUseCases: {
@@ -70,8 +105,10 @@ export function makeAppContainer() {
       optimizeAndStartRoute: new OptimizeAndStartBatchRouteUseCase(
         batchRepository,
         geocodingGateway,
-        routeOptimizerGateway
+        routeOptimizerGateway,
+        telemetryRepository
       ),
+      publishLiveLocation: new PublishCourierLiveLocationUseCase(telemetryRepository),
       launchNavigation: new LaunchActiveStopNavigationUseCase(
         navigationLinkerGateway,
         notificationGateway,
@@ -80,12 +117,17 @@ export function makeAppContainer() {
       confirmActiveStop: new ConfirmActiveStopDeliveryUseCase(
         batchRepository,
         routeOptimizerGateway,
-        notificationGateway
+        notificationGateway,
+        telemetryRepository
       ),
-      cancelActiveBatch: new CancelActiveBatchUseCase(batchRepository, notificationGateway),
+      cancelActiveBatch: new CancelActiveBatchUseCase(
+        batchRepository,
+        notificationGateway,
+        telemetryRepository
+      ),
     },
   };
 }
 
-export type AppContainer = ReturnType<typeof makeAppUseCases>;
+export type AppContainer = ReturnType<typeof makeAppContainer>;
 export const makeAppUseCases = makeAppContainer;

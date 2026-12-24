@@ -1,5 +1,4 @@
 import { Ionicons } from "@expo/vector-icons";
-import { Image } from "expo-image";
 import { useRouter } from "expo-router";
 import React, { useState } from "react";
 import {
@@ -13,6 +12,8 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { BigButton } from "../../ui/BigButton";
+import { LgpdPrivacyModal } from "../../ui/LgpdPrivacyModal";
+import { RotaSyncLogo } from "../../ui/RotaSyncLogo";
 import { useAuth } from "../context/AuthContext";
 import { useAppTheme } from "../context/ThemeContext";
 import { signInStyles as styles } from "./SignInScreen.styles";
@@ -33,6 +34,7 @@ export function SignInScreen() {
   const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isBioLoading, setIsBioLoading] = useState(false);
+  const [showLgpdModal, setShowLgpdModal] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const canUseFingerprintQuickLogin =
@@ -101,16 +103,12 @@ export function SignInScreen() {
           </View>
 
           <View style={styles.brandHeader}>
-            <Image
-              source={require("../../../assets/images/logo.png")}
-              style={styles.logoImage}
-              contentFit="contain"
-            />
+            <RotaSyncLogo size={96} />
             <Text style={[styles.appTitle, { color: colors.textPrimary }]}>
               RotaSync
             </Text>
             <Text style={[styles.appSubtitle, { color: colors.textSecondary }]}>
-              Entregas Inteligentes • Divino Sabor (Varginha - MG)
+              Plataforma inteligente de logística e expedição para entregas
             </Text>
           </View>
 
@@ -131,7 +129,7 @@ export function SignInScreen() {
                     ? `Entrar com Digital (${savedFingerprintUsername})`
                     : "Entrar com Digital"
                 }
-                sublabel="Toque para autenticar pelo sensor de digital"
+                sublabel="Acesso rápido pelo sensor biométrico"
                 iconName="finger-print"
                 colors={colors}
                 variant="primary"
@@ -155,13 +153,13 @@ export function SignInScreen() {
                 style={[
                   styles.errorBox,
                   {
-                    backgroundColor: colors.chargeBg,
-                    borderColor: colors.chargeBorder,
+                    backgroundColor: colors.dangerSoft,
+                    borderColor: colors.danger,
                   },
                 ]}
               >
-                <Ionicons name="warning" size={20} color={colors.chargeText} />
-                <Text style={[styles.errorText, { color: colors.chargeText }]}>
+                <Ionicons name="warning" size={20} color={colors.danger} />
+                <Text style={[styles.errorText, { color: colors.danger }]}>
                   {errorMessage}
                 </Text>
               </View>
@@ -185,7 +183,7 @@ export function SignInScreen() {
                   testID="input-login-identifier"
                   value={identifier}
                   onChangeText={setIdentifier}
-                  placeholder="Ex.: lucas ou lucas@email.com"
+                  placeholder="seu@email.com ou usuário"
                   placeholderTextColor={colors.textMuted}
                   autoCapitalize="none"
                   autoCorrect={false}
@@ -232,7 +230,7 @@ export function SignInScreen() {
 
             <BigButton
               testID="btn-submit-login"
-              label="Entrar na Conta"
+              label="Entrar na Plataforma"
               iconName="log-in-outline"
               colors={colors}
               variant={canUseFingerprintQuickLogin ? "secondary" : "primary"}
@@ -242,22 +240,57 @@ export function SignInScreen() {
             />
           </View>
 
-          <View style={styles.footerRow}>
-            <Text style={[styles.footerText, { color: colors.textSecondary }]}>
-              Novo entregador na loja?
-            </Text>
-            <Pressable
-              testID="btn-go-signup"
-              onPress={() => router.push("/sign-up")}
-              hitSlop={8}
-            >
-              <Text style={[styles.footerLink, { color: colors.primary }]}>
-                Criar Conta
-              </Text>
-            </Pressable>
+          <View style={{ gap: 10 }}>
+            <BigButton
+              testID="btn-go-signup-company"
+              label="Cadastrar Minha Empresa (ADM)"
+              sublabel="Configure o endereço base e gerencie entregadores"
+              iconName="business-outline"
+              colors={colors}
+              variant="secondary"
+              compact
+              onPress={() =>
+                router.push({ pathname: "/sign-up", params: { mode: "admin" } })
+              }
+            />
+
+            <BigButton
+              testID="btn-go-signup-courier"
+              label="Sou Entregador — Solicitar Acesso"
+              sublabel="Entre com o código da empresa parceira"
+              iconName="bicycle-outline"
+              colors={colors}
+              variant="ghost"
+              compact
+              onPress={() =>
+                router.push({ pathname: "/sign-up", params: { mode: "courier" } })
+              }
+            />
           </View>
+
+          <Pressable
+            onPress={() => setShowLgpdModal(true)}
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: 6,
+              paddingVertical: 6,
+            }}
+          >
+            <Ionicons name="shield-checkmark-outline" size={16} color={colors.primary} />
+            <Text style={{ fontSize: 12, fontWeight: "700", color: colors.textMuted }}>
+              Política de Privacidade & Conformidade LGPD
+            </Text>
+          </Pressable>
         </ScrollView>
       </KeyboardAvoidingView>
+
+      <LgpdPrivacyModal
+        visible={showLgpdModal}
+        onClose={() => setShowLgpdModal(false)}
+        colors={colors}
+      />
     </SafeAreaView>
   );
 }

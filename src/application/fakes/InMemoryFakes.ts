@@ -1,10 +1,18 @@
-import { Courier } from "../../domain/entities/Courier";
+import { Company } from "../../domain/entities/Company";
+import {
+  CourierLiveStatus,
+  CourierMetricsSummary,
+} from "../../domain/entities/CourierTelemetry";
 import { DeliveryBatch } from "../../domain/entities/DeliveryBatch";
 import { DeliveryStop } from "../../domain/entities/DeliveryStop";
+import { AccountStatus, UserAccount } from "../../domain/entities/UserAccount";
 import {
+  AdminCreateCourierInput,
   IAuthGateway,
+  LgpdPersonalDataExport,
+  RegisterCompanyAdminInput,
+  RegisterCourierRequestInput,
   SignInInput,
-  SignUpInput,
   UpdateCourierPreferencesInput,
 } from "../../domain/repositories/IAuthGateway";
 import {
@@ -12,7 +20,17 @@ import {
   IBiometricGateway,
   StoredBiometricCredentials,
 } from "../../domain/repositories/IBiometricGateway";
+import { ICompanyRepository } from "../../domain/repositories/ICompanyRepository";
 import { IDeliveryBatchRepository } from "../../domain/repositories/IDeliveryBatchRepository";
+import {
+  INavigationLinkerGateway,
+  INotificationGateway,
+  OpenExternalGpsParams,
+} from "../../domain/repositories/IDeviceGateways";
+import {
+  IReceiptOcrGateway,
+  OcrExtractionResult,
+} from "../../domain/repositories/IReceiptOcrGateway";
 import {
   DirectLegResult,
   IGeocodingGateway,
@@ -20,86 +38,228 @@ import {
   OptimizedRouteResult,
   RouteStopPoint,
 } from "../../domain/repositories/IRoutingGateways";
-import {
-  IReceiptOcrGateway,
-  OcrExtractionResult,
-} from "../../domain/repositories/IReceiptOcrGateway";
-import {
-  INavigationLinkerGateway,
-  INotificationGateway,
-  OpenExternalGpsParams,
-} from "../../domain/repositories/IDeviceGateways";
+import { ITelemetryRepository } from "../../domain/repositories/ITelemetryRepository";
 import { RouteFallbackOptimizer } from "../../domain/services/RouteFallbackOptimizer";
 import { ThermalReceiptParser } from "../../domain/services/ThermalReceiptParser";
 import { Coordinates } from "../../domain/value-objects/Coordinates";
 import { DeliveryAddress } from "../../domain/value-objects/DeliveryAddress";
 import { Email } from "../../domain/value-objects/Email";
 
-export class FakeAuthGateway implements IAuthGateway {
-  private users = new Map<string, { courier: Courier; password: string }>();
-  private currentId: string | null = null;
+export class FakeMultiTenantStore {
+  public companies = new Map<string, Company>();
+  public users = new Map<string, { user: UserAccount; password: string }>();
+  public currentUserId: string | null = null;
+}
 
-  async signUp(input: SignUpInput): Promise<Courier> {
-    if (input.password.length < 6) {
-      throw new Error("A senha deve ter pelo menos 6 caracteres.");
-    }
+export class FakeAuthGateway implements IAuthGateway {
+  constructor(private readonly store = new FakeMultiTenantStore()) {}
+
+  async registerCompanyAdmin(
+    input: RegisterCompanyAdminInput
+  ): Promise<{ user: UserAccount; company: Company }> {
     const email = Email.create(input.email);
-    for (const entry of this.users.values()) {
-      if (
-        entry.courier.email.equals(email) ||
-        entry.courier.username.toLowerCase() === input.username.trim().toLowerCase()
-      ) {
-        throw new Error("Já existe um entregador com este e-mail ou nome de usuário.");
-      }
-    }
-    const courier = Courier.create({
-      id: `courier-${this.users.size + 1}`,
+    const companyId = `company-${this.store.companies.size + 1}`;
+    const company = Company.create({
+      id: companyId,
+      name: input.companyName,
+      businessType: input.businessType,
+      inviteCode: Company.generateInviteCode(input.companyName),
+      baseAddress: DeliveryAddress.create(input.baseAddressRaw, "", {
+        city: input.defaultCity,
+        state: input.defaultState,
+      }),
+      baseCoordinates: input.baseCoordinates,
+      defaultCity: input.defaultCity,
+      defaultState: input.defaultState,
+    });
+    this.store.companies.set(company.id, company);
+
+    const user = UserAccount.create({
+      id: `admin-${this.store.users.size + 1}`,
+      companyId: company.id,
       username: input.username,
       email,
+      role: "ADMIN",
+      status: "APPROVED",
+      lgpdAcceptedAt: new Date().toISOString(),
     });
-    this.users.set(courier.id, { courier, password: input.password });
-    this.currentId = courier.id;
-    return courier;
+    this.store.users.set(user.id, { user, password: input.password });
+    this.store.currentUserId = user.id;
+
+    return { user, company };
   }
 
-  async signIn(input: SignInInput): Promise<Courier> {
+  async registerCourierRequest(
+    input: RegisterCourierRequestInput
+  ): Promise<{ user: UserAccount; company: Company }> {
+    const code = input.companyInviteCode.trim().toUpperCase();
+    const company = [...this.store.companies.values()].find(
+      (c) => c.inviteCode.toUpperCase() === code
+    );
+    if (!company) {
+      throw new Error("Código de empresa não encontrado.");
+    }
+
+    const email = Email.create(input.email);
+    const user = UserAccount.create({
+      id: `courier-${this.store.users.size + 1}`,
+      companyId: company.id,
+      username: input.username,
+      email,
+      role: "COURIER",
+      status: "PENDING_APPROVAL",
+      lgpdAcceptedAt: new Date().toISOString(),
+    });
+    this.store.users.set(user.id, { user, password: input.password });
+    this.store.currentUserId = user.id;
+
+    return { user, company };
+  }
+
+  async adminCreateCourier(input: AdminCreateCourierInput): Promise<UserAccount> {
+    const email = Email.create(input.email);
+    const user = UserAccount.create({
+      id: `courier-${this.store.users.size + 1}`,
+      companyId: input.companyId,
+      username: input.username,
+      email,
+      role: "COURIER",
+      status: "APPROVED",
+      lgpdAcceptedAt: new Date().toISOString(),
+    });
+    this.store.users.set(user.id, { user, password: input.password });
+    return user;
+  }
+
+  async signIn(input: SignInInput): Promise<UserAccount> {
     const cleanId = input.identifier.trim().toLowerCase();
-    for (const entry of this.users.values()) {
-      const matchesEmail = entry.courier.email.value === cleanId;
-      const matchesUser = entry.courier.username.toLowerCase() === cleanId;
+    for (const entry of this.store.users.values()) {
+      const matchesEmail = entry.user.email.value === cleanId;
+      const matchesUser = entry.user.username.toLowerCase() === cleanId;
       if ((matchesEmail || matchesUser) && entry.password === input.password) {
-        this.currentId = entry.courier.id;
-        return entry.courier;
+        this.store.currentUserId = entry.user.id;
+        return entry.user;
       }
     }
     throw new Error("Credenciais inválidas. Confira usuário/e-mail e senha.");
   }
 
   async signOut(): Promise<void> {
-    this.currentId = null;
+    this.store.currentUserId = null;
   }
 
-  async getCurrentCourier(): Promise<Courier | null> {
-    if (!this.currentId) return null;
-    return this.users.get(this.currentId)?.courier ?? null;
+  async getCurrentCourier(): Promise<UserAccount | null> {
+    if (!this.store.currentUserId) return null;
+    return this.store.users.get(this.store.currentUserId)?.user ?? null;
   }
 
-  async updatePreferences(input: UpdateCourierPreferencesInput): Promise<Courier> {
-    const entry = this.users.get(input.courierId);
-    if (!entry) throw new Error("Entregador não encontrado.");
-    if (input.themePreference) entry.courier.setThemePreference(input.themePreference);
-    if (input.preferredGps) entry.courier.setPreferredGps(input.preferredGps);
+  async updatePreferences(input: UpdateCourierPreferencesInput): Promise<UserAccount> {
+    const entry = this.store.users.get(input.courierId);
+    if (!entry) throw new Error("Usuário não encontrado.");
+    if (input.themePreference) entry.user.setThemePreference(input.themePreference);
+    if (input.preferredGps) entry.user.setPreferredGps(input.preferredGps);
     if (input.biometricEnabled !== undefined) {
-      entry.courier.setBiometricEnabled(input.biometricEnabled);
+      entry.user.setBiometricEnabled(input.biometricEnabled);
     }
-    return entry.courier;
+    return entry.user;
   }
 
   async deleteAccount(courierId: string): Promise<void> {
-    this.users.delete(courierId);
-    if (this.currentId === courierId) {
-      this.currentId = null;
+    this.store.users.delete(courierId);
+    if (this.store.currentUserId === courierId) {
+      this.store.currentUserId = null;
     }
+  }
+
+  async exportPersonalData(courierId: string): Promise<LgpdPersonalDataExport> {
+    const entry = this.store.users.get(courierId);
+    if (!entry) throw new Error("Usuário não encontrado.");
+    const comp = entry.user.companyId
+      ? this.store.companies.get(entry.user.companyId) ?? null
+      : null;
+    return {
+      exportedAt: new Date().toISOString(),
+      user: {
+        id: entry.user.id,
+        username: entry.user.username,
+        email: entry.user.email.value,
+        role: entry.user.role,
+        status: entry.user.status,
+        lgpdAcceptedAt: entry.user.lgpdAcceptedAt,
+        createdAt: entry.user.createdAt,
+      },
+      company: comp
+        ? { id: comp.id, name: comp.name, baseAddress: comp.baseAddress.raw }
+        : null,
+      batchesCount: 0,
+      note: "Exportação LGPD Art. 18",
+    };
+  }
+}
+
+export class FakeCompanyRepository implements ICompanyRepository {
+  constructor(private readonly store: FakeMultiTenantStore) {}
+
+  async getCompanyById(companyId: string): Promise<Company | null> {
+    return this.store.companies.get(companyId) ?? null;
+  }
+
+  async getCompanyByInviteCode(inviteCode: string): Promise<Company | null> {
+    const upper = inviteCode.trim().toUpperCase();
+    return (
+      [...this.store.companies.values()].find((c) => c.inviteCode.toUpperCase() === upper) ??
+      null
+    );
+  }
+
+  async saveCompany(company: Company): Promise<void> {
+    this.store.companies.set(company.id, company);
+  }
+
+  async listCompanyCouriers(companyId: string): Promise<UserAccount[]> {
+    return [...this.store.users.values()]
+      .map((e) => e.user)
+      .filter((u) => u.companyId === companyId);
+  }
+
+  async updateCourierStatus(
+    companyId: string,
+    courierId: string,
+    status: AccountStatus
+  ): Promise<UserAccount> {
+    const entry = this.store.users.get(courierId);
+    if (!entry || entry.user.companyId !== companyId) {
+      throw new Error("Entregador não encontrado nesta empresa.");
+    }
+    if (status === "APPROVED") entry.user.approve();
+    else if (status === "REJECTED") entry.user.reject();
+    else if (status === "SUSPENDED") entry.user.suspend();
+    return entry.user;
+  }
+
+  async removeCourierFromCompany(companyId: string, courierId: string): Promise<void> {
+    const entry = this.store.users.get(courierId);
+    if (entry && entry.user.companyId === companyId) {
+      this.store.users.delete(courierId);
+    }
+  }
+}
+
+export class FakeTelemetryRepository implements ITelemetryRepository {
+  public liveByCourier = new Map<string, CourierLiveStatus>();
+
+  async publishCourierLiveStatus(status: CourierLiveStatus): Promise<void> {
+    this.liveByCourier.set(status.courierId, status);
+  }
+
+  async clearCourierLiveStatus(courierId: string): Promise<void> {
+    this.liveByCourier.delete(courierId);
+  }
+
+  async listCompanyLiveCouriers(companyId: string): Promise<CourierLiveStatus[]> {
+    return [...this.liveByCourier.values()].filter(
+      (s) => s.companyId === companyId && s.isOnRoute
+    );
   }
 }
 
@@ -149,6 +309,49 @@ export class FakeDeliveryBatchRepository implements IDeliveryBatchRepository {
     return [...this.batches.values()]
       .filter((b) => b.courierId === courierId && b.status === "COMPLETED")
       .slice(0, limit);
+  }
+
+  async listCompanyBatches(companyId: string, limit = 30): Promise<DeliveryBatch[]> {
+    return [...this.batches.values()]
+      .filter((b) => b.companyId === companyId)
+      .slice(0, limit);
+  }
+
+  async getCompanyCourierMetrics(companyId: string): Promise<CourierMetricsSummary[]> {
+    const todayPrefix = new Date().toISOString().slice(0, 10);
+    const byCourier = new Map<string, CourierMetricsSummary>();
+
+    for (const b of this.batches.values()) {
+      if (b.companyId !== companyId) continue;
+      const existing = byCourier.get(b.courierId) ?? {
+        courierId: b.courierId,
+        username: b.courierName || b.courierId,
+        email: "",
+        status: "APPROVED" as const,
+        deliveriesToday: 0,
+        deliveriesTotal: 0,
+        completedBatchesTotal: 0,
+        totalDistanceKm: 0,
+        isCurrentlyOnRoute: false,
+        lastActivityAt: null,
+      };
+      const completedStops = b.customerStops.filter((s) => s.status === "COMPLETED");
+      existing.deliveriesTotal += completedStops.length;
+      existing.deliveriesToday += completedStops.filter((s) =>
+        (s.completedAt ?? "").startsWith(todayPrefix)
+      ).length;
+      if (b.status === "COMPLETED") {
+        existing.completedBatchesTotal += 1;
+        existing.totalDistanceKm += b.totalDistanceKm;
+      }
+      if (b.status === "IN_PROGRESS") {
+        existing.isCurrentlyOnRoute = true;
+      }
+      existing.lastActivityAt = b.completedAt ?? b.createdAt;
+      byCourier.set(b.courierId, existing);
+    }
+
+    return [...byCourier.values()];
   }
 
   async deleteBatch(batchId: string): Promise<void> {
@@ -206,7 +409,7 @@ export class FakeRouteOptimizerGateway implements IRouteOptimizerGateway {
 
 export class FakeReceiptOcrGateway implements IReceiptOcrGateway {
   public mockText = `
-    DIVINO SABOR
+    PIZZARIA PARCEIRA
     PEDIDO #701
     Cliente: Carlos Eduardo
     End: Rua Delfim Moreira, 310 - Centro

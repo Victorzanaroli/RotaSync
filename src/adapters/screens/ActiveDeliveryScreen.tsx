@@ -17,8 +17,13 @@ import { activeDeliveryStyles as styles } from "./ActiveDeliveryScreen.styles";
 export function ActiveDeliveryScreen() {
   const router = useRouter();
   const { colors, themeMode } = useAppTheme();
-  const { courier, updateTheme } = useAuth();
-  const { batch, launchExternalNavigation, confirmCurrentStop } = useDeliveryBatch();
+  const { courier, company, updateTheme } = useAuth();
+  const {
+    batch,
+    launchExternalNavigation,
+    confirmCurrentStop,
+    publishLiveLocation,
+  } = useDeliveryBatch();
 
   const activeStop = batch?.activeStop ?? null;
   const courierLocation = useCourierLocation(Boolean(activeStop));
@@ -38,7 +43,6 @@ export function ActiveDeliveryScreen() {
     }
   }, [router]);
 
-  // Garante que o botão físico Voltar do Android sempre retorne à fila de entregas
   useEffect(() => {
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
       handleGoBack();
@@ -46,6 +50,12 @@ export function ActiveDeliveryScreen() {
     });
     return () => sub.remove();
   }, [handleGoBack]);
+
+  // Telemetria transparente LGPD: envia posição ao painel ADM SOMENTE enquanto em rota ativa
+  useEffect(() => {
+    if (!courierLocation || !activeStop) return;
+    publishLiveLocation(courierLocation).catch(() => undefined);
+  }, [courierLocation, activeStop, publishLiveLocation]);
 
   const handleOpenGps = async (gps: GpsAppPreference) => {
     await launchExternalNavigation(gps);
@@ -73,11 +83,12 @@ export function ActiveDeliveryScreen() {
         <View style={styles.completedContainer}>
           <Ionicons name="checkmark-done-circle" size={82} color={colors.paidBorder} />
           <Text style={[styles.completedTitle, { color: colors.textPrimary }]}>
-            Rota Concluída na Loja!
+            Rota Concluída na Base!
           </Text>
           <Text style={[styles.completedDesc, { color: colors.textSecondary }]}>
-            Todas as entregas foram finalizadas e você retornou à Divino Sabor. Suas
-            notinhas estão preservadas para conferência!
+            Todas as entregas foram finalizadas e você retornou a{" "}
+            {company?.name ?? "sua base"}. O compartilhamento de localização operacional
+            foi encerrado automaticamente (LGPD).
           </Text>
           <BigButton
             testID="btn-back-to-new-batch"
@@ -97,7 +108,7 @@ export function ActiveDeliveryScreen() {
     <SafeAreaView
       style={[styles.safeArea, { backgroundColor: colors.background }]}
     >
-      {/* 1. Barra Superior Compacta e Expansível (SPEC 4.4.1) */}
+      {/* 1. Barra Superior Compacta e Expansível (Cliente, Endereço, Status Pagamento, Itens) */}
       <CompactTopOrderBar
         stop={activeStop}
         progressLabel={batch.activeProgressLabel}
@@ -105,11 +116,12 @@ export function ActiveDeliveryScreen() {
         onBackPress={handleGoBack}
       />
 
-      {/* 2. Área Principal: Mapa Ocupando Maior Parte da Tela (SPEC 4.4.2) */}
+      {/* 2. Área Principal: Mapa Leaflet + Indicadores */}
       <View style={styles.mapArea}>
         <LeafletRouteMap
           themeMode={themeMode}
           colors={colors}
+          companyBase={company?.baseInfo}
           stops={batch.stops}
           activeStopId={activeStop.id}
           polyline={batch.routePolyline}
@@ -154,7 +166,7 @@ export function ActiveDeliveryScreen() {
         </Pressable>
       </View>
 
-      {/* 3. Rodapé: Navegação 1-Toque (Google Maps / Waze) + Slide-to-Confirm */}
+      {/* 3. Rodapé: Aviso Transparente LGPD + Navegação Moto 1-Toque + Slide-to-Confirm */}
       <View
         style={[
           styles.bottomPanel,
@@ -164,15 +176,29 @@ export function ActiveDeliveryScreen() {
           },
         ]}
       >
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: 6,
+          }}
+        >
+          <Ionicons name="radio" size={13} color={colors.primary} />
+          <Text style={{ fontSize: 11, fontWeight: "700", color: colors.textMuted }}>
+            Rota ativa compartilhada com {company?.name ?? "a empresa"} (encerra ao finalizar)
+          </Text>
+        </View>
+
         <View style={styles.gpsRow}>
           <BigButton
             testID="btn-launch-preferred-gps"
             label={
               preferredGps === "google_maps"
-                ? "Navegar • Google Maps"
+                ? "Google Maps (Moto)"
                 : "Navegar • Waze"
             }
-            sublabel="1 toque • Fixa resumo no topo"
+            sublabel="1 toque • Botão de retorno no topo"
             iconName="navigate"
             colors={colors}
             variant={preferredGps === "google_maps" ? "googleMaps" : "waze"}
@@ -212,7 +238,7 @@ export function ActiveDeliveryScreen() {
         <SlideToConfirmButton
           label={
             activeStop.isStoreReturn
-              ? "Confirmar Chegada na Loja"
+              ? `Confirmar Retorno (${company?.name ?? "Base"})`
               : "Confirmar Entrega"
           }
           colors={colors}

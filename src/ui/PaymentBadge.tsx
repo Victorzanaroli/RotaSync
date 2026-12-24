@@ -23,7 +23,7 @@ export function PaymentBadge({ payment, colors, isStoreReturn = false }: Payment
         ]}
       >
         <Ionicons name="storefront" size={15} color={colors.primary} />
-        <Text style={[styles.text, { color: colors.primary }]}>BASE DIVINO SABOR</Text>
+        <Text style={[styles.text, { color: colors.primary }]}>RETORNO À BASE</Text>
       </View>
     );
   }

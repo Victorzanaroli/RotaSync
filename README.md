@@ -1,61 +1,50 @@
-# 🛵⚡ RotaSync
+# 🛵⚡ RotaSync v2 — Plataforma Multiempresa de Logística para Entregas
 
-Aplicativo mobile (**React Native + Expo SDK 58 + TypeScript**) desenvolvido com **Clean Architecture, DDD, TDD e Design Centrado no Usuário (DCU)** para otimização inteligente de rotas de entregas — configurado com base operacional na **Divino Sabor — Lanchonete & Pizzaria** (**Rua Noruega, 310 - Jardim Andere, Varginha - MG**).
-
----
-
-## ✨ Funcionalidades Principais
-
-1. **Autenticação + Login Rápido por Digital (Exclusivo Impressão Digital):**
-   - Cadastro e login por **E-mail ou Nome de Usuário** + **Senha**.
-   - Ativação de **Entrar com Digital** no Perfil (`expo-local-authentication` restrito a `FINGERPRINT` + cofre criptografado `expo-secure-store`).
-   - Persistência local em **SQLite (WAL)** integrada ao **Supabase Auth & RLS** (`mcnbkpvxqpsrfkozfyjg`).
-2. **Captura Inteligente de Múltiplas Notinhas (Custo Zero):**
-   - Fotografe uma ou várias notinhas em qualquer ordem (câmera ou galeria) ou adicione/edite manualmente.
-   - Suporte gratuito a **Gemini Flash Free Tier** e **OCR.space Free API**, combinados ao `ThermalReceiptParser` para extrair **endereço**, **itens detalhados** e **status de pagamento** (`PAGO` vs. `COBRAR` destacando forma, valor e troco).
-3. **Otimização Automática da Rota (A → B → C → Retorno à Loja):**
-   - Geocodificação automática via **Nominatim (OpenStreetMap)** priorizando **Varginha - MG**.
-   - Reordenação da rota mais rápida via **OSRM (`/trip`)** com saída e **retorno obrigatório à loja (`Rua Noruega, 310 - Jardim Andere`)** + otimizador TSP `2-Opt` offline de contingência.
-4. **Tela de Entrega Ativa para Uso na Moto:**
-   - **Barra Superior Compacta e Expansível:** Exibe parada (*Entrega 1 de N* ou *Retorno à Loja*), endereço e badge de pagamento, expandindo os itens em 1 toque.
-   - **Mapa Leaflet Dinâmico (Escuro e Claro):** Alterna instantaneamente entre **CartoDB Dark Matter** (padrão) e **CartoDB Positron** (alto contraste para sol forte).
-   - **GPS em 1 Toque + Resumo no Topo:** Abre **Google Maps** ou **Waze** sem digitar nada e fixa uma notificação no topo do celular com o pagamento e os itens do pedido ativo.
-   - **Confirmação Protegida contra Chuva (*Slide-to-Confirm*):** Evita toques acidentais de gotas d'água na tela e avança automaticamente para a próxima entrega até o retorno à loja.
+Aplicativo mobile (**React Native + Expo SDK 58 + TypeScript**) desenvolvido sob **Clean Architecture, DDD, TDD, Design Centrado no Usuário (DCU)** e conformidade com a **LGPD (Lei nº 13.709/2018)** para pizzarias, lanchonetes, restaurantes e operações de delivery.
 
 ---
 
-## 🔗 Configuração do Supabase (`mcnbkpvxqpsrfkozfyjg`)
+## ✨ Principais Recursos da v2
 
-O projeto já está vinculado ao ID **`mcnbkpvxqpsrfkozfyjg`** em `.env`, `.mcp.json` e `supabase/config.toml`:
+### 🏢 1. Arquitetura Multiempresa & Endereço Base Configurável
+- Sem endereço fixo chumbado no código: no cadastro da empresa (ou em **Empresa & Configurações**), o administrador define o **Nome da Empresa**, o **Segmento** e o **Endereço Base de Saída e Retorno** (por digitação ou **GPS Atual** via geocodificação reversa).
+- Cada empresa recebe um **Código de Convite exclusivo** (ex.: `DIVINO-4821`) para vincular sua equipe de entregadores.
 
-1. Acesse suas chaves públicas em: `https://supabase.com/dashboard/project/mcnbkpvxqpsrfkozfyjg/settings/api-keys` e cole a **Publishable Key** (ou `anon` key) em `EXPO_PUBLIC_SUPABASE_KEY` no arquivo `.env`.
-2. Execute o script `supabase/schema.sql` no **SQL Editor** do painel Supabase (`https://supabase.com/dashboard/project/mcnbkpvxqpsrfkozfyjg/sql/new`) — ou rode via CLI `npx supabase db push`.
+### 📊 2. Painel Administrativo (`ADMIN`)
+- **Acompanhamento Ao Vivo (Mapa + Expedição):** Visualize em tempo real no mapa Leaflet os motoboys que estão **em rota ativa**, o que está saindo da empresa, progresso das entregas e valores a cobrar na rua.
+- **Gestão de Equipe & Aprovações:** Aprove ou recuse solicitações de novos entregadores em 1 toque, cadastre novos entregadores já aprovados e suspenda/reative acessos.
+- **Contabilizadores por Entregador:** Entregas de hoje, total acumulado, saídas concluídas e quilometragem percorrida por cada entregador.
+
+### 🛵 3. App do Entregador (`COURIER`)
+- **Captura Inteligente de Notinhas (100% Real, sem gerador aleatório):** Fotografe uma ou várias notinhas (câmera ou galeria) para extração automática via IA/OCR de **cliente, endereço, status de pagamento (`PAGO` vs `COBRAR` + troco) e descrição dos itens**, ou cadastre manualmente.
+- **Otimização Automática de Rota (OSRM):** Calcula a ordem mais rápida saindo e **retornando ao Endereço Base configurado da empresa**.
+- **Google Maps em Modo Moto (1 Toque) + Waze:** Abre direto no modo duas rodas (`mode=l` / `two-wheeler`) e fixa uma **notificação interativa no topo** com os dados do pedido e botão **"↩️ Voltar ao RotaSync"**.
+- **Confirmação Protegida contra Chuva (*Slide-to-Confirm*):** Previne toques acidentais na moto.
+
+### 🔒 4. Segurança & LGPD
+- **Consentimento Explícito LGPD** no cadastro + Modal de Política de Privacidade + **Exportação de Dados** e **Exclusão de Conta (Art. 18 LGPD)**.
+- **Localização Transparente e Efêmera:** GPS do motoboy só é compartilhado com o ADM durante rota ativa e é **limpo automaticamente** ao concluir a entrega ou sair da conta.
+- **Senhas Fortes Obrigatórias** (8+ caracteres, maiúscula, minúscula, número e especial), **Biometria exclusiva por Impressão Digital**, `LargeSecureStore` (AES-256) e **RLS Multiempresa** no Supabase (`supabase/schema.sql`).
 
 ---
 
-## 🚀 Como Rodar no Expo Go e Subir para o Git
+## 🔗 Atualização do Banco Supabase (`mcnbkpvxqpsrfkozfyjg`)
+
+Execute o script atualizado [supabase/schema.sql](./supabase/schema.sql) no SQL Editor do seu projeto Supabase:
+`https://supabase.com/dashboard/project/mcnbkpvxqpsrfkozfyjg/sql/new`
+
+---
+
+## 🚀 Rodando Localmente e Gerando `.APK`
 
 ```bash
-# Iniciar servidor Expo (escaneie o QR Code no app Expo Go)
+# Validar tipagem e suíte de testes TDD
+npm run typecheck
+npm test
+
+# Rodar no Expo Go
 npx expo start
 
-# Executar testes automatizados e validação TypeScript
-npm test
-npm run typecheck
-```
-
-### Repositório GitHub
-```bash
-git remote add origin https://github.com/Victorzanaroli/RotaSync.git
-git push -u origin main
-```
-
----
-
-## 📦 Como Gerar o `.APK` Instalável (EAS Build)
-
-```bash
-npm install -g eas-cli
-eas login
+# Gerar APK instalável (EAS Build)
 eas build -p android --profile preview
 ```

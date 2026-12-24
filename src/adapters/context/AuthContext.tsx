@@ -7,21 +7,35 @@ import React, {
   useState,
 } from "react";
 import { makeAppContainer } from "../../application/factories/makeAppUseCases";
-import { Courier, GpsAppPreference, ThemeMode } from "../../domain/entities/Courier";
+import {
+  RegisterCompanyAdminCommand,
+  RegisterCourierRequestCommand,
+} from "../../application/use-cases/AuthUseCases";
+import { Company } from "../../domain/entities/Company";
+import {
+  GpsAppPreference,
+  ThemeMode,
+  UserAccount,
+} from "../../domain/entities/UserAccount";
+import { LgpdPersonalDataExport } from "../../domain/repositories/IAuthGateway";
 import { FingerprintSupportStatus } from "../../domain/repositories/IBiometricGateway";
 import { useAppTheme } from "./ThemeContext";
 
 export interface AuthContextData {
-  courier: Courier | null;
+  courier: UserAccount | null;
+  company: Company | null;
   isLoadingSession: boolean;
   fingerprintSupport: FingerprintSupportStatus;
   hasSavedFingerprintVault: boolean;
   savedFingerprintUsername: string | null;
   signIn: (identifier: string, password: string) => Promise<void>;
-  signUp: (username: string, email: string, password: string) => Promise<void>;
+  registerCompanyAdmin: (cmd: RegisterCompanyAdminCommand) => Promise<void>;
+  registerCourierRequest: (cmd: RegisterCourierRequestCommand) => Promise<void>;
   signInWithFingerprint: () => Promise<void>;
   signOut: () => Promise<void>;
   deleteAccount: () => Promise<void>;
+  exportPersonalData: () => Promise<LgpdPersonalDataExport>;
+  refreshSessionAndCompany: () => Promise<void>;
   updateTheme: (theme: ThemeMode) => Promise<void>;
   updatePreferredGps: (gps: GpsAppPreference) => Promise<void>;
   toggleFingerprint: (enable: boolean, currentPassword?: string) => Promise<void>;
@@ -34,7 +48,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const container = useMemo(() => makeAppContainer(), []);
   const { setThemeMode } = useAppTheme();
 
-  const [courier, setCourier] = useState<Courier | null>(null);
+  const [courier, setCourier] = useState<UserAccount | null>(null);
+  const [company, setCompany] = useState<Company | null>(null);
   const [isLoadingSession, setIsLoadingSession] = useState(true);
   const [fingerprintSupport, setFingerprintSupport] = useState<FingerprintSupportStatus>({
     isSupported: false,
@@ -42,6 +57,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   });
   const [hasSavedFingerprintVault, setHasSavedFingerprintVault] = useState(false);
   const [savedFingerprintUsername, setSavedFingerprintUsername] = useState<string | null>(null);
+
+  const loadCompanyForUser = useCallback(
+    async (user: UserAccount | null) => {
+      if (!user?.companyId) {
+        setCompany(null);
+        return;
+      }
+      const loaded = await container.gateways.companyRepository.getCompanyById(
+        user.companyId
+      );
+      setCompany(loaded);
+    },
+    [container]
+  );
 
   const refreshFingerprintStatus = useCallback(async () => {
     const [support, stored] = await Promise.all([
@@ -52,6 +81,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setHasSavedFingerprintVault(Boolean(stored));
     setSavedFingerprintUsername(stored?.username ?? null);
   }, [container]);
+
+  const refreshSessionAndCompany = useCallback(async () => {
+    const current = await container.gateways.authGateway.getCurrentCourier();
+    setCourier(current);
+    await loadCompanyForUser(current);
+    if (current) {
+      await setThemeMode(current.themePreference);
+    }
+  }, [container, loadCompanyForUser, setThemeMode]);
 
   useEffect(() => {
     let active = true;
@@ -69,10 +107,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
         if (current) {
           setCourier(current);
+          await loadCompanyForUser(current);
           await setThemeMode(current.themePreference);
         }
       } catch {
-        // Inicia deslogado de forma segura
+        // Inicia deslogado com segurança
       } finally {
         if (active) setIsLoadingSession(false);
       }
@@ -80,7 +119,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return () => {
       active = false;
     };
-  }, [container, setThemeMode]);
+  }, [container, loadCompanyForUser, setThemeMode]);
 
   const signIn = useCallback(
     async (identifier: string, password: string) => {
@@ -89,21 +128,32 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         password,
       });
       setCourier(logged);
+      await loadCompanyForUser(logged);
       await setThemeMode(logged.themePreference);
+      await refreshFingerprintStatus();
+    },
+    [container, loadCompanyForUser, setThemeMode, refreshFingerprintStatus]
+  );
+
+  const registerCompanyAdmin = useCallback(
+    async (cmd: RegisterCompanyAdminCommand) => {
+      const { user, company: createdCompany } =
+        await container.authUseCases.registerCompanyAdmin.execute(cmd);
+      setCourier(user);
+      setCompany(createdCompany);
+      await setThemeMode(user.themePreference);
       await refreshFingerprintStatus();
     },
     [container, setThemeMode, refreshFingerprintStatus]
   );
 
-  const signUp = useCallback(
-    async (username: string, email: string, password: string) => {
-      const registered = await container.authUseCases.registerCourier.execute({
-        username,
-        email,
-        password,
-      });
-      setCourier(registered);
-      await setThemeMode(registered.themePreference);
+  const registerCourierRequest = useCallback(
+    async (cmd: RegisterCourierRequestCommand) => {
+      const { user, company: linkedCompany } =
+        await container.authUseCases.registerCourierRequest.execute(cmd);
+      setCourier(user);
+      setCompany(linkedCompany);
+      await setThemeMode(user.themePreference);
       await refreshFingerprintStatus();
     },
     [container, setThemeMode, refreshFingerprintStatus]
@@ -112,21 +162,29 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const signInWithFingerprint = useCallback(async () => {
     const logged = await container.authUseCases.loginWithFingerprint.execute();
     setCourier(logged);
+    await loadCompanyForUser(logged);
     await setThemeMode(logged.themePreference);
-  }, [container, setThemeMode]);
+  }, [container, loadCompanyForUser, setThemeMode]);
 
   const signOut = useCallback(async () => {
-    await container.authUseCases.logoutCourier.execute();
+    await container.authUseCases.logoutCourier.execute(courier?.id);
     setCourier(null);
+    setCompany(null);
     await refreshFingerprintStatus();
-  }, [container, refreshFingerprintStatus]);
+  }, [container, courier, refreshFingerprintStatus]);
 
   const deleteAccount = useCallback(async () => {
     if (!courier) return;
     await container.authUseCases.deleteAccount.execute(courier.id);
     setCourier(null);
+    setCompany(null);
     await refreshFingerprintStatus();
   }, [container, courier, refreshFingerprintStatus]);
+
+  const exportPersonalData = useCallback(async () => {
+    if (!courier) throw new Error("Sessão não encontrada.");
+    return container.authUseCases.exportPersonalData.execute(courier.id);
+  }, [container, courier]);
 
   const updateTheme = useCallback(
     async (theme: ThemeMode) => {
@@ -172,15 +230,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const value = useMemo<AuthContextData>(
     () => ({
       courier,
+      company,
       isLoadingSession,
       fingerprintSupport,
       hasSavedFingerprintVault,
       savedFingerprintUsername,
       signIn,
-      signUp,
+      registerCompanyAdmin,
+      registerCourierRequest,
       signInWithFingerprint,
       signOut,
       deleteAccount,
+      exportPersonalData,
+      refreshSessionAndCompany,
       updateTheme,
       updatePreferredGps,
       toggleFingerprint,
@@ -188,15 +250,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }),
     [
       courier,
+      company,
       isLoadingSession,
       fingerprintSupport,
       hasSavedFingerprintVault,
       savedFingerprintUsername,
       signIn,
-      signUp,
+      registerCompanyAdmin,
+      registerCourierRequest,
       signInWithFingerprint,
       signOut,
       deleteAccount,
+      exportPersonalData,
+      refreshSessionAndCompany,
       updateTheme,
       updatePreferredGps,
       toggleFingerprint,

@@ -1,3 +1,8 @@
+export interface CityContext {
+  city?: string;
+  state?: string;
+}
+
 export class DeliveryAddress {
   private constructor(
     public readonly raw: string,
@@ -5,31 +10,51 @@ export class DeliveryAddress {
     public readonly geocodingQuery: string
   ) {}
 
-  static create(rawAddress: string, complement = ""): DeliveryAddress {
+  static create(
+    rawAddress: string,
+    complement = "",
+    cityContext?: CityContext
+  ): DeliveryAddress {
     const cleaned = rawAddress.replace(/\s+/g, " ").trim();
     if (cleaned.length < 4) {
       throw new Error("Endereço obrigatório. Informe rua e número.");
     }
 
     const cleanComplement = complement.replace(/\s+/g, " ").trim();
-    const hasCity = /varginha/i.test(cleaned);
-    const hasState = /\bmg\b|minas gerais/i.test(cleaned);
+    const targetCity = cityContext?.city?.trim() ?? "";
+    const targetState = cityContext?.state?.trim().toUpperCase() ?? "";
 
-    // Remove complement hints like (Apto 202) from geocoding query so Nominatim finds the street accurately
+    // Remove complementos (Apto, Bloco, Ref) da query de geocodificação para aumentar precisão no Nominatim
     const streetForGeocode = cleaned
-      .replace(/\b(apto|ap|apartamento|bloco|bl|casa|fundos|prox|próximo|ref|obs)\b.*$/i, "")
+      .replace(
+        /\b(apto|ap|apartamento|bloco|bl|casa|fundos|prox|pr[oó]ximo|ref|obs)\b.*$/i,
+        ""
+      )
       .replace(/[-,\s]+$/, "")
       .trim();
 
     const baseGeocode = streetForGeocode.length >= 4 ? streetForGeocode : cleaned;
     let query = baseGeocode;
-    if (!hasCity) {
-      query += ", Varginha";
+
+    if (targetCity) {
+      const escapedCity = targetCity.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const hasCity = new RegExp(escapedCity, "i").test(cleaned);
+      if (!hasCity) {
+        query += `, ${targetCity}`;
+      }
     }
-    if (!hasState) {
-      query += " - MG";
+
+    if (targetState) {
+      const escapedState = targetState.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const hasState = new RegExp(`\\b${escapedState}\\b`, "i").test(cleaned);
+      if (!hasState) {
+        query += ` - ${targetState}`;
+      }
     }
-    query += ", Brasil";
+
+    if (!/\bbrasil\b/i.test(query)) {
+      query += ", Brasil";
+    }
 
     return new DeliveryAddress(cleaned, cleanComplement, query);
   }

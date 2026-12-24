@@ -1,4 +1,7 @@
-import { IGeocodingGateway } from "../../domain/repositories/IRoutingGateways";
+import {
+  IGeocodingGateway,
+  ReverseGeocodeResult,
+} from "../../domain/repositories/IRoutingGateways";
 import { Coordinates } from "../../domain/value-objects/Coordinates";
 import { DeliveryAddress } from "../../domain/value-objects/DeliveryAddress";
 import { getSqliteDb } from "../db/sqliteClient";
@@ -14,8 +17,20 @@ interface NominatimItem {
   display_name?: string;
 }
 
-// Bounding box ampliada de Varginha - MG para priorizar resultados locais no Nominatim
-const VARGINHA_VIEWBOX = "-45.52,-21.48,-45.35,-21.63";
+interface NominatimReverseResponse {
+  display_name?: string;
+  address?: {
+    road?: string;
+    house_number?: string;
+    suburb?: string;
+    neighbourhood?: string;
+    city?: string;
+    town?: string;
+    municipality?: string;
+    state?: string;
+    "ISO3166-2-lvl4"?: string;
+  };
+}
 
 function expandBrazilianAbbreviations(text: string): string {
   return text
@@ -35,14 +50,13 @@ export class NominatimGeocodingGateway implements IGeocodingGateway {
     try {
       const url =
         `https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=br` +
-        `&viewbox=${encodeURIComponent(VARGINHA_VIEWBOX)}&bounded=0` +
         `&q=${encodeURIComponent(q)}`;
 
       const response = await fetch(url, {
         headers: {
           Accept: "application/json",
           "Accept-Language": "pt-BR,pt;q=0.9",
-          "User-Agent": "RotaSync/1.0 (DivinoSabor-Varginha-MG; gratuito)",
+          "User-Agent": "RotaSync/2.0 (Logistica-Entregas-Brasil; gratuito)",
         },
         signal: controller.signal,
       });
@@ -77,15 +91,14 @@ export class NominatimGeocodingGateway implements IGeocodingGateway {
         return Coordinates.create(cached.latitude, cached.longitude);
       }
 
-      // Tentativa 1: Endereço completo + bairro + Varginha - MG
       let coords = await this.queryNominatim(normalizedQuery);
 
-      // Tentativa 2 (Fallback resiliente): Se o bairro veio escrito diferente da base do OSM,
-      // busca apenas "Logradouro, Número, Varginha - MG, Brasil"
+      // Fallback resiliente: se o bairro veio com grafia diferente, tenta apenas logradouro + cidade/UF
       if (!coords && address.raw.includes("-")) {
         const streetOnly = expandBrazilianAbbreviations(address.raw.split("-")[0].trim());
-        if (streetOnly.length >= 4) {
-          coords = await this.queryNominatim(`${streetOnly}, Varginha - MG, Brasil`);
+        const tailParts = normalizedQuery.split(",").slice(1).join(",");
+        if (streetOnly.length >= 4 && tailParts.trim().length > 0) {
+          coords = await this.queryNominatim(`${streetOnly}, ${tailParts.trim()}`);
         }
       }
 
@@ -100,6 +113,52 @@ export class NominatimGeocodingGateway implements IGeocodingGateway {
       return coords;
     } catch {
       return null;
+    }
+  }
+
+  async reverseGeocode(coordinates: Coordinates): Promise<ReverseGeocodeResult | null> {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 7500);
+
+    try {
+      const url =
+        `https://nominatim.openstreetmap.org/reverse?format=json&addressdetails=1` +
+        `&lat=${coordinates.latitude}&lon=${coordinates.longitude}`;
+
+      const response = await fetch(url, {
+        headers: {
+          Accept: "application/json",
+          "Accept-Language": "pt-BR,pt;q=0.9",
+          "User-Agent": "RotaSync/2.0 (Logistica-Entregas-Brasil; gratuito)",
+        },
+        signal: controller.signal,
+      });
+
+      if (!response.ok) return null;
+      const data = (await response.json()) as NominatimReverseResponse;
+      const a = data.address;
+      if (!a) return null;
+
+      const street = a.road ?? "";
+      const num = a.house_number ? `, ${a.house_number}` : "";
+      const bairro = a.suburb ?? a.neighbourhood ?? "";
+      const city = a.city ?? a.town ?? a.municipality ?? "";
+      const isoState = a["ISO3166-2-lvl4"]?.split("-")[1] ?? "";
+      const state = isoState.length === 2 ? isoState.toUpperCase() : (a.state ?? "").slice(0, 2).toUpperCase();
+
+      const addressRaw = street
+        ? `${street}${num}${bairro ? ` - ${bairro}` : ""}`
+        : (data.display_name ?? "").split(",").slice(0, 2).join(",");
+
+      return {
+        addressRaw: addressRaw.trim(),
+        city: city.trim(),
+        state,
+      };
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(timer);
     }
   }
 }

@@ -20,11 +20,8 @@ interface GeminiStructuredReceipt {
 }
 
 /**
- * Gateway gratuito de leitura de notinhas (SPEC 4.2):
- * 1. Comprime a foto para ~200KB (compatível com Expo Go e rápido no 4G/chuva).
- * 2. Se EXPO_PUBLIC_GEMINI_API_KEY estiver definida (Google AI Studio Free Tier), extrai JSON estruturado direto da foto.
- * 3. Caso contrário, usa OCR.space Free API (EXPO_PUBLIC_OCR_SPACE_API_KEY ou chave pública gratuita) + ThermalReceiptParser.
- * 4. Se não houver internet no momento da foto, retorna rascunho editável mantendo a foto anexada sem travar o fluxo!
+ * Gateway multi-estratégia 100% gratuito para leitura inteligente de notinhas de delivery
+ * (pizzarias, lanchonetes e restaurantes de qualquer cidade).
  */
 export class FreeReceiptOcrGateway implements IReceiptOcrGateway {
   private async compressToBase64(imageUri: string): Promise<string> {
@@ -47,13 +44,13 @@ export class FreeReceiptOcrGateway implements IReceiptOcrGateway {
     const apiKey = process.env.EXPO_PUBLIC_GEMINI_API_KEY?.trim();
     if (!apiKey) return null;
 
-    const prompt = `Você é um leitor especialista em notinhas térmicas de delivery da pizzaria e lanchonete Divino Sabor (Varginha - MG).
+    const prompt = `Você é um leitor especialista em notinhas térmicas e comandas de delivery (pizzarias, lanchonetes e restaurantes no Brasil).
 Extraia os dados da foto da notinha e retorne APENAS um JSON válido com as chaves:
 - "orderNumber": string (número do pedido, se houver)
 - "customerName": string (nome do cliente, se houver)
-- "addressRaw": string (rua, número e bairro de entrega; NÃO use o endereço da própria loja Rua Noruega 310)
+- "addressRaw": string (rua, número e bairro de entrega do CLIENTE; ignore o endereço do cabeçalho da própria loja/restaurante)
 - "complement": string (apto, bloco, referência)
-- "items": string[] (lista detalhada de pizzas, sabores, bordas, lanches, refrigerantes e observações de preparo)
+- "items": string[] (descrição detalhada dos itens do pedido: pizzas, sabores, bordas, lanches, bebidas e observações de preparo)
 - "notes": string (observações gerais de entrega)
 - "isPaid": boolean (true SE já estiver pago online/Pix pago/iFood pago; false SE precisar cobrar na entrega)
 - "paymentMethod": "CASH" | "CARD" | "PIX_ON_DELIVERY" | "ONLINE" | "OTHER"
@@ -191,7 +188,7 @@ Extraia os dados da foto da notinha e retorne APENAS um JSON válido com as chav
       const ocrSpaceResult = await this.tryOcrSpaceFree(base64Jpeg);
       if (ocrSpaceResult) return ocrSpaceResult;
     } catch {
-      // Cai para fallback manual mantendo a foto anexada
+      // Cai para revisão manual mantendo a foto anexada
     }
 
     return {

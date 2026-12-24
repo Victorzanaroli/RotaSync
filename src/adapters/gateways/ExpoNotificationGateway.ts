@@ -51,7 +51,7 @@ export class ExpoNotificationGateway implements INotificationGateway {
           description:
             "Mantém os dados do pedido e o atalho de retorno ao RotaSync fixos no topo durante o GPS",
           importance: Notifications.AndroidImportance.HIGH,
-          lightColor: "#F59E0B",
+          lightColor: "#10B981",
           lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
           enableVibrate: false,
         });
@@ -91,7 +91,7 @@ export class ExpoNotificationGateway implements INotificationGateway {
         : "💰";
 
     const title = stop.isStoreReturn
-      ? `🏪 Retorno à Loja • Divino Sabor`
+      ? `🏪 Retorno à Base • ${stop.customerName || "Empresa"}`
       : `${statusIcon} ${progressLabel} • ${stop.payment.badgeLabel}`;
 
     const lines: string[] = [];

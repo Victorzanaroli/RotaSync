@@ -1,13 +1,13 @@
 import { ThermalReceiptParser } from "../ThermalReceiptParser";
 import { RouteFallbackOptimizer } from "../RouteFallbackOptimizer";
 import { Coordinates } from "../../value-objects/Coordinates";
-import { DIVINO_SABOR_STORE } from "../../constants/store";
 
 describe("Domain Services", () => {
   describe("ThermalReceiptParser", () => {
-    it("extracts address, detailed items and PAID status from an online-paid receipt", () => {
+    it("extracts address, detailed items and PAID status while ignoring company's own base address", () => {
       const rawText = `
-        DIVINO SABOR LANCHONETE E PIZZARIA
+        PIZZARIA MODELO
+        Rua da Base, 100 - Centro
         PEDIDO #482
         Cliente: Mariana Costa
         End: Rua Santa Cruz, 845 - Centro
@@ -20,7 +20,7 @@ describe("Domain Services", () => {
         TOTAL: R$ 94,00
       `;
 
-      const parsed = ThermalReceiptParser.parse(rawText);
+      const parsed = ThermalReceiptParser.parse(rawText, "Rua da Base, 100 - Centro");
 
       expect(parsed.orderNumber).toBe("482");
       expect(parsed.customerName).toBe("Mariana Costa");
@@ -32,7 +32,7 @@ describe("Domain Services", () => {
 
     it("extracts CHARGE status, payment method, total and change from unpaid cash receipt", () => {
       const rawText = `
-        DIVINO SABOR - ENTREGA
+        ENTREGA DELIVERY
         Pedido: 519
         Cliente: João Pedro
         Endereço: Av. Benjamin Constant, 620 - Vila Pinto
@@ -57,8 +57,8 @@ describe("Domain Services", () => {
   });
 
   describe("RouteFallbackOptimizer", () => {
-    it("orders stops in shortest round-trip starting and ending at Divino Sabor", () => {
-      const origin = DIVINO_SABOR_STORE.coordinates; // -21.5516, -45.4308
+    it("orders stops in shortest round-trip starting and ending at any configured base", () => {
+      const origin = Coordinates.create(-21.5516, -45.4308);
       const points = [
         { id: "far", coordinates: Coordinates.create(-21.5800, -45.4550) },
         { id: "near", coordinates: Coordinates.create(-21.5522, -45.4315) },

@@ -1,20 +1,125 @@
-import { Courier, GpsAppPreference, ThemeMode } from "../../domain/entities/Courier";
-import { IAuthGateway, SignInInput, SignUpInput } from "../../domain/repositories/IAuthGateway";
+import { APP_PLATFORM } from "../../domain/constants/defaults";
+import { BusinessSegment, Company } from "../../domain/entities/Company";
+import { GpsAppPreference, ThemeMode, UserAccount } from "../../domain/entities/UserAccount";
+import {
+  IAuthGateway,
+  LgpdPersonalDataExport,
+  SignInInput,
+} from "../../domain/repositories/IAuthGateway";
 import { IBiometricGateway } from "../../domain/repositories/IBiometricGateway";
+import { IGeocodingGateway } from "../../domain/repositories/IRoutingGateways";
+import { ITelemetryRepository } from "../../domain/repositories/ITelemetryRepository";
+import { Coordinates } from "../../domain/value-objects/Coordinates";
+import { DeliveryAddress } from "../../domain/value-objects/DeliveryAddress";
+import { Email } from "../../domain/value-objects/Email";
 import { Password } from "../../domain/value-objects/Password";
 
-export class RegisterCourierUseCase {
-  constructor(private readonly authGateway: IAuthGateway) {}
+export interface RegisterCompanyAdminCommand {
+  companyName: string;
+  businessType: BusinessSegment;
+  baseAddressRaw: string;
+  baseCoordinates?: Coordinates | null;
+  defaultCity: string;
+  defaultState: string;
+  username: string;
+  email: string;
+  password: string;
+  lgpdAccepted: boolean;
+}
 
-  async execute(input: SignUpInput): Promise<Courier> {
-    if (!input.username || input.username.trim().length < 2) {
+export class RegisterCompanyAdminUseCase {
+  constructor(
+    private readonly authGateway: IAuthGateway,
+    private readonly geocodingGateway: IGeocodingGateway
+  ) {}
+
+  async execute(
+    cmd: RegisterCompanyAdminCommand
+  ): Promise<{ user: UserAccount; company: Company }> {
+    if (!cmd.lgpdAccepted) {
+      throw new Error(
+        "É obrigatório ler e aceitar a Política de Privacidade (LGPD) para criar sua conta."
+      );
+    }
+    if (cmd.companyName.trim().length < 2) {
+      throw new Error("Informe o nome da sua empresa.");
+    }
+    if (cmd.username.trim().length < 2) {
       throw new Error("Informe um nome de usuário com pelo menos 2 caracteres.");
     }
-    Password.create(input.password);
-    return this.authGateway.signUp({
-      username: input.username.trim(),
-      email: input.email.trim(),
-      password: input.password,
+    if (cmd.defaultCity.trim().length < 2 || cmd.defaultState.trim().length < 2) {
+      throw new Error("Informe a cidade e UF padrão da empresa.");
+    }
+
+    Email.create(cmd.email);
+    Password.create(cmd.password);
+
+    const address = DeliveryAddress.create(cmd.baseAddressRaw, "", {
+      city: cmd.defaultCity,
+      state: cmd.defaultState,
+    });
+
+    let resolvedCoords = cmd.baseCoordinates ?? null;
+    if (!resolvedCoords) {
+      try {
+        resolvedCoords = await this.geocodingGateway.geocode(address);
+      } catch {
+        resolvedCoords = null;
+      }
+    }
+
+    return this.authGateway.registerCompanyAdmin({
+      companyName: cmd.companyName.trim(),
+      businessType: cmd.businessType,
+      baseAddressRaw: address.raw,
+      baseCoordinates: resolvedCoords ?? APP_PLATFORM.fallbackMapCenter,
+      defaultCity: cmd.defaultCity.trim(),
+      defaultState: cmd.defaultState.trim().toUpperCase(),
+      username: cmd.username.trim(),
+      email: cmd.email.trim(),
+      password: cmd.password,
+      lgpdAccepted: true,
+    });
+  }
+}
+
+export interface RegisterCourierRequestCommand {
+  companyInviteCode: string;
+  username: string;
+  email: string;
+  password: string;
+  lgpdAccepted: boolean;
+}
+
+export class RegisterCourierRequestUseCase {
+  constructor(private readonly authGateway: IAuthGateway) {}
+
+  async execute(
+    cmd: RegisterCourierRequestCommand
+  ): Promise<{ user: UserAccount; company: Company }> {
+    if (!cmd.lgpdAccepted) {
+      throw new Error(
+        "É obrigatório aceitar o Termo de Privacidade (LGPD) para solicitar cadastro."
+      );
+    }
+    if (cmd.companyInviteCode.trim().length < 4) {
+      throw new Error(
+        "Informe o Código da Empresa fornecido pelo administrador da loja."
+      );
+    }
+    if (cmd.username.trim().length < 2) {
+      throw new Error("Informe um nome de usuário com pelo menos 2 caracteres.");
+    }
+
+    Email.create(cmd.email);
+    Password.create(cmd.password);
+
+    return this.authGateway.registerCourierRequest({
+      companyInviteCode: cmd.companyInviteCode.trim().toUpperCase(),
+      username: cmd.username.trim(),
+      email: cmd.email.trim(),
+      password: cmd.password,
+      lgpdAccepted: true,
     });
   }
 }
@@ -25,27 +130,26 @@ export class LoginCourierUseCase {
     private readonly biometricGateway: IBiometricGateway
   ) {}
 
-  async execute(input: SignInInput): Promise<Courier> {
+  async execute(input: SignInInput): Promise<UserAccount> {
     if (!input.identifier.trim() || !input.password) {
       throw new Error("Preencha seu e-mail (ou usuário) e a senha.");
     }
 
-    const courier = await this.authGateway.signIn({
+    const user = await this.authGateway.signIn({
       identifier: input.identifier.trim(),
       password: input.password,
     });
 
-    // Se o entregador já tem biometria ativa no perfil, mantém o cofre sincronizado com a senha atual
-    if (courier.biometricEnabled) {
+    if (user.biometricEnabled) {
       await this.biometricGateway.saveCredentials({
-        courierId: courier.id,
-        username: courier.username,
-        identifier: courier.email.value,
+        courierId: user.id,
+        username: user.username,
+        identifier: user.email.value,
         password: input.password,
       });
     }
 
-    return courier;
+    return user;
   }
 }
 
@@ -55,7 +159,7 @@ export class LoginWithFingerprintUseCase {
     private readonly biometricGateway: IBiometricGateway
   ) {}
 
-  async execute(): Promise<Courier> {
+  async execute(): Promise<UserAccount> {
     const support = await this.biometricGateway.checkFingerprintSupport();
     if (!support.isSupported || !support.isEnrolled) {
       throw new Error(
@@ -97,7 +201,7 @@ export class ToggleFingerprintLoginUseCase {
     enable: boolean;
     identifierForStorage?: string;
     passwordForStorage?: string;
-  }): Promise<Courier> {
+  }): Promise<UserAccount> {
     if (!params.enable) {
       await this.biometricGateway.clearCredentials();
       return this.authGateway.updatePreferences({
@@ -118,8 +222,7 @@ export class ToggleFingerprintLoginUseCase {
       throw new Error("Confirme sua senha atual para vincular o acesso rápido por digital.");
     }
 
-    // Valida a senha antes de gravar no SecureStore
-    const verifiedCourier = await this.authGateway.signIn({
+    const verifiedUser = await this.authGateway.signIn({
       identifier: params.identifierForStorage,
       password: params.passwordForStorage,
     });
@@ -132,14 +235,14 @@ export class ToggleFingerprintLoginUseCase {
     }
 
     await this.biometricGateway.saveCredentials({
-      courierId: verifiedCourier.id,
-      username: verifiedCourier.username,
-      identifier: verifiedCourier.email.value,
+      courierId: verifiedUser.id,
+      username: verifiedUser.username,
+      identifier: verifiedUser.email.value,
       password: params.passwordForStorage,
     });
 
     return this.authGateway.updatePreferences({
-      courierId: verifiedCourier.id,
+      courierId: verifiedUser.id,
       biometricEnabled: true,
     });
   }
@@ -152,7 +255,7 @@ export class UpdateCourierPreferencesUseCase {
     courierId: string;
     themePreference?: ThemeMode;
     preferredGps?: GpsAppPreference;
-  }): Promise<Courier> {
+  }): Promise<UserAccount> {
     return this.authGateway.updatePreferences(params);
   }
 }
@@ -160,12 +263,16 @@ export class UpdateCourierPreferencesUseCase {
 export class LogoutCourierUseCase {
   constructor(
     private readonly authGateway: IAuthGateway,
+    private readonly telemetryRepository?: ITelemetryRepository,
     private readonly notificationGateway?: { dismissActiveDeliverySummary(): Promise<void> }
   ) {}
 
-  async execute(): Promise<void> {
+  async execute(currentUserId?: string): Promise<void> {
     if (this.notificationGateway) {
-      await this.notificationGateway.dismissActiveDeliverySummary();
+      await this.notificationGateway.dismissActiveDeliverySummary().catch(() => undefined);
+    }
+    if (this.telemetryRepository && currentUserId) {
+      await this.telemetryRepository.clearCourierLiveStatus(currentUserId).catch(() => undefined);
     }
     await this.authGateway.signOut();
   }
@@ -175,14 +282,26 @@ export class DeleteCourierAccountUseCase {
   constructor(
     private readonly authGateway: IAuthGateway,
     private readonly biometricGateway: IBiometricGateway,
+    private readonly telemetryRepository?: ITelemetryRepository,
     private readonly notificationGateway?: { dismissActiveDeliverySummary(): Promise<void> }
   ) {}
 
   async execute(courierId: string): Promise<void> {
     if (this.notificationGateway) {
-      await this.notificationGateway.dismissActiveDeliverySummary();
+      await this.notificationGateway.dismissActiveDeliverySummary().catch(() => undefined);
+    }
+    if (this.telemetryRepository) {
+      await this.telemetryRepository.clearCourierLiveStatus(courierId).catch(() => undefined);
     }
     await this.biometricGateway.clearCredentials();
     await this.authGateway.deleteAccount(courierId);
+  }
+}
+
+export class ExportPersonalDataUseCase {
+  constructor(private readonly authGateway: IAuthGateway) {}
+
+  async execute(courierId: string): Promise<LgpdPersonalDataExport> {
+    return this.authGateway.exportPersonalData(courierId);
   }
 }

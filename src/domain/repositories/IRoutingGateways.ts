@@ -1,8 +1,15 @@
 import { Coordinates } from "../value-objects/Coordinates";
 import { DeliveryAddress } from "../value-objects/DeliveryAddress";
 
+export interface ReverseGeocodeResult {
+  addressRaw: string;
+  city: string;
+  state: string;
+}
+
 export interface IGeocodingGateway {
   geocode(address: DeliveryAddress): Promise<Coordinates | null>;
+  reverseGeocode?(coordinates: Coordinates): Promise<ReverseGeocodeResult | null>;
 }
 
 export interface RouteStopPoint {

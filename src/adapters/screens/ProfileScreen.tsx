@@ -1,5 +1,4 @@
 import { Ionicons } from "@expo/vector-icons";
-import { Image } from "expo-image";
 import React, { useState } from "react";
 import {
   Alert,
@@ -11,8 +10,9 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { DIVINO_SABOR_STORE } from "../../domain/constants/store";
 import { BigButton } from "../../ui/BigButton";
+import { LgpdPrivacyModal } from "../../ui/LgpdPrivacyModal";
+import { RotaSyncLogo } from "../../ui/RotaSyncLogo";
 import { useAuth } from "../context/AuthContext";
 import { useAppTheme } from "../context/ThemeContext";
 import { profileStyles as styles } from "./ProfileScreen.styles";
@@ -21,10 +21,12 @@ export function ProfileScreen() {
   const { colors, themeMode } = useAppTheme();
   const {
     courier,
+    company,
     fingerprintSupport,
     updateTheme,
     updatePreferredGps,
     toggleFingerprint,
+    exportPersonalData,
     signOut,
     deleteAccount,
   } = useAuth();
@@ -32,6 +34,7 @@ export function ProfileScreen() {
   const [showPasswordPrompt, setShowPasswordPrompt] = useState(false);
   const [confirmPassword, setConfirmPassword] = useState("");
   const [isBioBusy, setIsBioBusy] = useState(false);
+  const [showLgpdModal, setShowLgpdModal] = useState(false);
   const [feedback, setFeedback] = useState<{ type: "ok" | "err"; msg: string } | null>(
     null
   );
@@ -94,24 +97,35 @@ export function ProfileScreen() {
     }
   };
 
+  const handleExportLgpd = async () => {
+    try {
+      const report = await exportPersonalData();
+      Alert.alert(
+        "Resumo dos Seus Dados (LGPD Art. 18)",
+        `Usuário: ${report.user.username}\nE-mail: ${report.user.email}\nPerfil: ${report.user.role}\nEmpresa: ${report.company?.name ?? "Não vinculada"}\nAceite LGPD: ${report.user.lgpdAcceptedAt ?? "Registrado"}\nLotes registrados: ${report.batchesCount}\n\n${report.note}`
+      );
+    } catch (err) {
+      setFeedback({
+        type: "err",
+        msg: err instanceof Error ? err.message : "Erro ao gerar relatório LGPD.",
+      });
+    }
+  };
+
   return (
     <SafeAreaView
       edges={["top"]}
       style={[styles.safeArea, { backgroundColor: colors.background }]}
     >
       <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
-        {/* Card do Entregador */}
+        {/* Card do Entregador + Empresa Dinâmica */}
         <View
           style={[
             styles.userCard,
             { backgroundColor: colors.surface, borderColor: colors.border },
           ]}
         >
-          <Image
-            source={require("../../../assets/images/logo.png")}
-            style={styles.logoAvatar}
-            contentFit="contain"
-          />
+          <RotaSyncLogo size={58} />
           <View style={styles.userInfo}>
             <Text style={[styles.username, { color: colors.textPrimary }]}>
               {courier.username}
@@ -120,7 +134,7 @@ export function ProfileScreen() {
               {courier.email.value}
             </Text>
             <Text style={[styles.storeTag, { color: colors.primary }]}>
-              📍 Base: {DIVINO_SABOR_STORE.addressRaw}
+              🏢 {company?.name ?? "Sem empresa"} • {company?.baseAddress.raw ?? ""}
             </Text>
           </View>
         </View>
@@ -130,9 +144,9 @@ export function ProfileScreen() {
             style={[
               styles.feedbackBox,
               {
-                backgroundColor: feedback.type === "ok" ? colors.paidBg : colors.chargeBg,
+                backgroundColor: feedback.type === "ok" ? colors.paidBg : colors.dangerSoft,
                 borderColor:
-                  feedback.type === "ok" ? colors.paidBorder : colors.chargeBorder,
+                  feedback.type === "ok" ? colors.paidBorder : colors.danger,
               },
             ]}
           >
@@ -140,7 +154,7 @@ export function ProfileScreen() {
               style={[
                 styles.feedbackText,
                 {
-                  color: feedback.type === "ok" ? colors.paidText : colors.chargeText,
+                  color: feedback.type === "ok" ? colors.paidText : colors.danger,
                 },
               ]}
             >
@@ -149,7 +163,7 @@ export function ProfileScreen() {
           </View>
         ) : null}
 
-        {/* 1. Aparência (Tema Escuro / Tema Claro) */}
+        {/* 1. Aparência */}
         <View
           style={[
             styles.sectionCard,
@@ -162,9 +176,6 @@ export function ProfileScreen() {
               Aparência do Aplicativo e Mapa
             </Text>
           </View>
-          <Text style={[styles.sectionDesc, { color: colors.textSecondary }]}>
-            Altera instantaneamente todas as telas e os mapas (CartoDB Dark / Light).
-          </Text>
 
           <View style={styles.optionGrid}>
             <Pressable
@@ -219,7 +230,7 @@ export function ProfileScreen() {
           </View>
         </View>
 
-        {/* 2. GPS Padrão (Google Maps vs Waze) */}
+        {/* 2. GPS Padrão */}
         <View
           style={[
             styles.sectionCard,
@@ -229,12 +240,9 @@ export function ProfileScreen() {
           <View style={styles.sectionTitleRow}>
             <Ionicons name="navigate-circle-outline" size={22} color={colors.primary} />
             <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>
-              Navegador GPS Padrão (1 Toque)
+              Navegador GPS Padrão (Modo Moto)
             </Text>
           </View>
-          <Text style={[styles.sectionDesc, { color: colors.textSecondary }]}>
-            Define o botão principal da tela de rota (você ainda pode alternar na hora).
-          </Text>
 
           <View style={styles.optionGrid}>
             <Pressable
@@ -267,7 +275,7 @@ export function ProfileScreen() {
                 Google Maps
               </Text>
               <Text style={[styles.optionSub, { color: colors.textMuted }]}>
-                Recomendado
+                Modo Moto Automático
               </Text>
             </Pressable>
 
@@ -303,7 +311,7 @@ export function ProfileScreen() {
           </View>
         </View>
 
-        {/* 3. Biometria exclusiva por Impressão Digital */}
+        {/* 3. Biometria Digital */}
         <View
           style={[
             styles.sectionCard,
@@ -329,7 +337,7 @@ export function ProfileScreen() {
 
           <Text style={[styles.sectionDesc, { color: colors.textSecondary }]}>
             {canEnableFingerprint
-              ? "Sensor de digital disponível neste aparelho. Ative para entrar rápido sem digitar senha."
+              ? "Sensor de digital pronto. Ative para entrar rápido sem digitar senha."
               : fingerprintSupport.reason ??
                 "Leitor de impressão digital indisponível neste dispositivo."}
           </Text>
@@ -345,7 +353,7 @@ export function ProfileScreen() {
               ]}
             >
               <Text style={[styles.sectionDesc, { color: colors.textPrimary }]}>
-                Digite sua senha atual para vincular com segurança à sua digital:
+                Confirme sua senha atual para vincular à sua digital:
               </Text>
               <TextInput
                 value={confirmPassword}
@@ -391,6 +399,45 @@ export function ProfileScreen() {
           ) : null}
         </View>
 
+        {/* 4. Central de Privacidade & LGPD (Art. 18) */}
+        <View
+          style={[
+            styles.sectionCard,
+            { backgroundColor: colors.surface, borderColor: colors.border },
+          ]}
+        >
+          <View style={styles.sectionTitleRow}>
+            <Ionicons name="shield-checkmark-outline" size={22} color={colors.primary} />
+            <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>
+              Privacidade & Direitos LGPD
+            </Text>
+          </View>
+          <Text style={[styles.sectionDesc, { color: colors.textSecondary }]}>
+            Sua localização só é enviada à empresa enquanto uma rota está ativa e é limpa
+            automaticamente ao finalizar a entrega.
+          </Text>
+          <View style={styles.confirmButtonsRow}>
+            <BigButton
+              label="Ler Política"
+              iconName="document-text-outline"
+              compact
+              variant="secondary"
+              colors={colors}
+              style={{ flex: 1 }}
+              onPress={() => setShowLgpdModal(true)}
+            />
+            <BigButton
+              label="Meus Dados"
+              iconName="download-outline"
+              compact
+              variant="secondary"
+              colors={colors}
+              style={{ flex: 1 }}
+              onPress={handleExportLgpd}
+            />
+          </View>
+        </View>
+
         <BigButton
           testID="btn-logout"
           label="Sair da Conta (Logout)"
@@ -402,15 +449,15 @@ export function ProfileScreen() {
 
         <BigButton
           testID="btn-delete-account"
-          label="Excluir Conta do Aparelho"
-          sublabel="Remove conta e fila local de testes"
+          label="Excluir Minha Conta e Dados (LGPD)"
+          sublabel="Apaga perfil, digital e histórico local"
           iconName="trash-outline"
           variant="danger"
           colors={colors}
           onPress={() => {
             Alert.alert(
-              "Excluir esta conta?",
-              "Isso apagará o perfil, a digital vinculada e a fila de entregas deste aparelho.",
+              "Excluir sua conta permanentemente?",
+              "Conforme Art. 18 da LGPD, isso apagará seu perfil, credenciais biométricas e histórico local do RotaSync.",
               [
                 { text: "Cancelar", style: "cancel" },
                 {
@@ -425,6 +472,12 @@ export function ProfileScreen() {
           }}
         />
       </ScrollView>
+
+      <LgpdPrivacyModal
+        visible={showLgpdModal}
+        onClose={() => setShowLgpdModal(false)}
+        colors={colors}
+      />
     </SafeAreaView>
   );
 }

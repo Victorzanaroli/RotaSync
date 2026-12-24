@@ -1,5 +1,4 @@
 import { Ionicons } from "@expo/vector-icons";
-import { Image } from "expo-image";
 import { useRouter } from "expo-router";
 import React, { useState } from "react";
 import {
@@ -11,9 +10,9 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { DIVINO_SABOR_STORE } from "../../domain/constants/store";
 import { BigButton } from "../../ui/BigButton";
 import { PaymentBadge } from "../../ui/PaymentBadge";
+import { RotaSyncLogo } from "../../ui/RotaSyncLogo";
 import { useAuth } from "../context/AuthContext";
 import { useDeliveryBatch } from "../context/DeliveryContext";
 import { useAppTheme } from "../context/ThemeContext";
@@ -22,7 +21,7 @@ import { batchQueueStyles as styles } from "./BatchQueueScreen.styles";
 export function BatchQueueScreen() {
   const router = useRouter();
   const { colors, themeMode } = useAppTheme();
-  const { courier, updateTheme } = useAuth();
+  const { courier, company, updateTheme } = useAuth();
   const {
     batch,
     isProcessingOcr,
@@ -103,7 +102,7 @@ export function BatchQueueScreen() {
       edges={["top"]}
       style={[styles.safeArea, { backgroundColor: colors.background }]}
     >
-      {/* Cabeçalho com Logo da Loja + Troca Instantânea de Tema */}
+      {/* Cabeçalho Profissional RotaSync + Nome Dinâmico da Empresa */}
       <View
         style={[
           styles.header,
@@ -111,11 +110,7 @@ export function BatchQueueScreen() {
         ]}
       >
         <View style={styles.headerLeft}>
-          <Image
-            source={require("../../../assets/images/logo.png")}
-            style={styles.headerLogo}
-            contentFit="contain"
-          />
+          <RotaSyncLogo size={42} />
           <View style={{ flexShrink: 1 }}>
             <Text
               style={[styles.headerTitle, { color: colors.textPrimary }]}
@@ -127,8 +122,7 @@ export function BatchQueueScreen() {
               style={[styles.headerSub, { color: colors.primary }]}
               numberOfLines={1}
             >
-              Divino Sabor • {courier?.username ?? "Entregador"} •{" "}
-              {courier?.preferredGps === "waze" ? "Waze" : "Maps"}
+              {company?.name ?? "Base não definida"} • {courier?.username ?? "Entregador"}
             </Text>
           </View>
         </View>
@@ -154,7 +148,6 @@ export function BatchQueueScreen() {
       </View>
 
       <ScrollView contentContainerStyle={styles.listContent}>
-        {/* Banner de Retomada Rápida se já houver rota ativa em andamento */}
         {isRouteInProgress ? (
           <View
             style={[
@@ -196,7 +189,7 @@ export function BatchQueueScreen() {
           <BigButton
             testID="btn-camera-receipt"
             label="Fotografar Notinha"
-            sublabel="Extrai endereço, itens e pagamento"
+            sublabel="IA extrai cliente, endereço, itens e pagamento"
             iconName="camera"
             colors={colors}
             variant="primary"
@@ -230,7 +223,6 @@ export function BatchQueueScreen() {
           </View>
         </View>
 
-        {/* Estado Loading OCR */}
         {isProcessingOcr ? (
           <View
             style={[
@@ -243,30 +235,28 @@ export function BatchQueueScreen() {
           >
             <ActivityIndicator size="small" color={colors.primary} />
             <Text style={[styles.ocrLoadingText, { color: colors.textPrimary }]}>
-              {ocrProgressText ?? "Processando imagem da notinha..."}
+              {ocrProgressText ?? "Analisando notinha..."}
             </Text>
           </View>
         ) : null}
 
-        {/* Estado Erro */}
         {errorMsg ? (
           <View
             style={[
               styles.errorAlert,
               {
-                backgroundColor: colors.chargeBg,
-                borderColor: colors.chargeBorder,
+                backgroundColor: colors.dangerSoft,
+                borderColor: colors.danger,
               },
             ]}
           >
-            <Ionicons name="alert-circle" size={20} color={colors.chargeText} />
-            <Text style={[styles.errorAlertText, { color: colors.chargeText }]}>
+            <Ionicons name="alert-circle" size={20} color={colors.danger} />
+            <Text style={[styles.errorAlertText, { color: colors.danger }]}>
               {errorMsg}
             </Text>
           </View>
         ) : null}
 
-        {/* Cabeçalho da Lista */}
         <View style={styles.queueHeaderRow}>
           <Text style={[styles.queueTitle, { color: colors.textPrimary }]}>
             Pedidos na Bag ({customerStops.length})
@@ -280,7 +270,6 @@ export function BatchQueueScreen() {
           ) : null}
         </View>
 
-        {/* Empty State orientativo (agent-design.md Passo 6) */}
         {customerStops.length === 0 ? (
           <View
             style={[
@@ -296,9 +285,10 @@ export function BatchQueueScreen() {
               Nenhuma notinha escaneada ainda
             </Text>
             <Text style={[styles.emptySteps, { color: colors.textSecondary }]}>
-              1. Tire foto das notinhas na bancada sem se preocupar com a ordem.{"\n"}
-              2. O app calcula a sequência mais rápida em Varginha e o retorno à loja.{"\n"}
-              3. Guarde as notinhas secas e navegue em 1 toque!
+              1. Fotografe as notinhas da expedição em qualquer ordem.{"\n"}
+              2. O RotaSync calcula a sequência mais rápida e inclui o retorno à base de{" "}
+              {company?.name ?? "sua empresa"}.{"\n"}
+              3. Guarde as notinhas secas e navegue no modo moto em 1 toque!
             </Text>
           </View>
         ) : (
@@ -331,8 +321,8 @@ export function BatchQueueScreen() {
                       style={[styles.stopOrderLabel, { color: colors.textSecondary }]}
                       numberOfLines={1}
                     >
-                      {stop.orderNumber ? `Pedido #${stop.orderNumber}` : "Entrega"}
-                      {stop.customerName ? ` • ${stop.customerName}` : ""}
+                      {stop.customerName || "Cliente"}
+                      {stop.orderNumber ? ` • #${stop.orderNumber}` : ""}
                     </Text>
                   </View>
 
@@ -398,31 +388,33 @@ export function BatchQueueScreen() {
               </View>
             ))}
 
-            {/* Parada Final Automática: Retorno à Loja Divino Sabor */}
-            <View
-              style={[
-                styles.storeReturnPreview,
-                {
-                  backgroundColor: colors.surfaceElevated,
-                  borderColor: colors.borderStrong,
-                },
-              ]}
-            >
-              <Ionicons name="storefront" size={24} color={colors.primary} />
-              <View style={styles.storeReturnTextWrap}>
-                <Text style={[styles.storeReturnTitle, { color: colors.textPrimary }]}>
-                  Destino Final Automático: Retorno à Loja
-                </Text>
-                <Text style={[styles.storeReturnAddr, { color: colors.textSecondary }]}>
-                  {DIVINO_SABOR_STORE.addressRaw}
-                </Text>
+            {/* Parada Final Automática: Endereço Base Configurado da Empresa */}
+            {company ? (
+              <View
+                style={[
+                  styles.storeReturnPreview,
+                  {
+                    backgroundColor: colors.surfaceElevated,
+                    borderColor: colors.borderStrong,
+                  },
+                ]}
+              >
+                <Ionicons name="storefront" size={24} color={colors.primary} />
+                <View style={styles.storeReturnTextWrap}>
+                  <Text style={[styles.storeReturnTitle, { color: colors.textPrimary }]}>
+                    Retorno Automático à Base • {company.name}
+                  </Text>
+                  <Text style={[styles.storeReturnAddr, { color: colors.textSecondary }]}>
+                    {company.baseAddress.raw}
+                    {company.defaultCity ? ` • ${company.defaultCity}-${company.defaultState}` : ""}
+                  </Text>
+                </View>
               </View>
-            </View>
+            ) : null}
           </>
         )}
       </ScrollView>
 
-      {/* Rodapé Fixo: Otimizar Ordem via OSRM e Iniciar Entregas */}
       {customerStops.length > 0 ? (
         <View
           style={[
@@ -440,7 +432,7 @@ export function BatchQueueScreen() {
                 ? `Recalcular Melhor Ordem (${customerStops.length})`
                 : `Calcular Melhor Rota e Sair (${customerStops.length})`
             }
-            sublabel="Ordena via OSRM + inclui retorno à Divino Sabor"
+            sublabel={`Ordena via OSRM + retorno à base (${company?.name ?? "Empresa"})`}
             iconName="flash"
             colors={colors}
             variant="primary"

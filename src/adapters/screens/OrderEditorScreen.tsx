@@ -15,6 +15,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { ThermalReceiptParser } from "../../domain/services/ThermalReceiptParser";
 import { PaymentInfo, PaymentMethodType } from "../../domain/value-objects/PaymentInfo";
 import { BigButton } from "../../ui/BigButton";
+import { useAuth } from "../context/AuthContext";
 import { useDeliveryBatch } from "../context/DeliveryContext";
 import { useAppTheme } from "../context/ThemeContext";
 import { orderEditorStyles as styles } from "./OrderEditorScreen.styles";
@@ -32,38 +33,15 @@ function inputReaisToCents(raw: string): number | null {
   return Number.isFinite(val) && val > 0 ? Math.round(val * 100) : null;
 }
 
-const SAMPLE_VARGINHA_RECEIPTS = [
-  `DIVINO SABOR PIZZARIA
-PEDIDO #812
-Cliente: Fernanda Lima
-End: Rua Delfim Moreira, 412 - Centro
-1x Pizza Grande Frango c/ Catupiry (Borda Requeijão)
-1x Coca-Cola 2L
-PAGAMENTO: PAGO ONLINE (PIX)`,
-  `DIVINO SABOR LANCHONETE
-PEDIDO #815
-Cliente: Rafael Souza
-End: Av. Princesa do Sul, 650 - Jardim Andere
-2x X-Bacon Especial (Obs: Bem passado)
-1x Porção Batata c/ Cheddar
-1x Suco Laranja 500ml
-Forma Pagto: DINHEIRO - COBRAR NA ENTREGA
-Total: R$ 72,50
-Troco para: R$ 100,00`,
-  `DIVINO SABOR
-PEDIDO #819
-Cliente: Camila Martins
-End: Rua Santa Cruz, 910 - Centro
-1x Pizza Média Calabresa Acebolada
-1x Guaraná 1,5L
-PAGAMENTO NA ENTREGA: CARTÃO
-Total: R$ 58,00`,
-];
-
+/**
+ * Editor / Revisão de Notinha Escaneada ou Cadastro Manual.
+ * Sem geradores aleatórios/fictícios: foco 100% operacional em dados reais da notinha.
+ */
 export function OrderEditorScreen() {
   const router = useRouter();
   const { stopId } = useLocalSearchParams<{ stopId?: string }>();
   const { colors } = useAppTheme();
+  const { company } = useAuth();
   const { batch, pendingDraft, setPendingDraft, saveStop } = useDeliveryBatch();
 
   const existingStop = useMemo(
@@ -86,7 +64,6 @@ export function OrderEditorScreen() {
 
   const [showPasteParser, setShowPasteParser] = useState(false);
   const [rawPasteText, setRawPasteText] = useState("");
-  const [sampleIdx, setSampleIdx] = useState(0);
   const [isSaving, setIsSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -139,17 +116,13 @@ export function OrderEditorScreen() {
 
   const handleParsePastedReceipt = () => {
     if (!rawPasteText.trim()) return;
-    const parsed = ThermalReceiptParser.parse(rawPasteText);
+    const parsed = ThermalReceiptParser.parse(
+      rawPasteText,
+      company?.baseAddress.raw
+    );
     applyParsedData(parsed);
     setShowPasteParser(false);
     setRawPasteText("");
-  };
-
-  const handleFillSampleReceipt = () => {
-    const sample = SAMPLE_VARGINHA_RECEIPTS[sampleIdx % SAMPLE_VARGINHA_RECEIPTS.length];
-    setSampleIdx((i) => i + 1);
-    const parsed = ThermalReceiptParser.parse(sample);
-    applyParsedData(parsed);
   };
 
   const handleSave = async () => {
@@ -208,7 +181,7 @@ export function OrderEditorScreen() {
               ? "Editar Pedido"
               : photoUri
                 ? "Conferir Notinha Escaneada"
-                : "Novo Pedido"}
+                : "Adicionar Pedido"}
           </Text>
           <Pressable
             onPress={() => {
@@ -242,39 +215,30 @@ export function OrderEditorScreen() {
               />
               <View style={styles.photoInfo}>
                 <Text style={[styles.photoBadge, { color: colors.primary }]}>
-                  📸 FOTO DA NOTINHA ANEXADA
+                  📸 NOTINHA CAPTURADA
                 </Text>
                 <Text style={[styles.photoSub, { color: colors.textSecondary }]}>
                   {pendingDraft?.extraction?.provider === "manual_fallback"
-                    ? "Preencha ou ajuste abaixo olhando a foto (sem internet/chave OCR)."
-                    : "Dados extraídos automaticamente. Confira antes de adicionar à bag."}
+                    ? "Confira os dados olhando a foto (sem conexão OCR no momento)."
+                    : "Dados extraídos automaticamente pela IA. Confira rapidamente e salve."}
                 </Text>
               </View>
             </View>
           ) : null}
 
           {!existingStop ? (
-            <View style={styles.quickToolsRow}>
-              <BigButton
-                label="Colar Texto Cupom"
-                iconName="clipboard-outline"
-                compact
-                variant="secondary"
-                colors={colors}
-                style={{ flex: 1 }}
-                onPress={() => setShowPasteParser((s) => !s)}
-              />
-              <BigButton
-                testID="btn-fill-sample-receipt"
-                label="Exemplo Varginha"
-                iconName="sparkles-outline"
-                compact
-                variant="secondary"
-                colors={colors}
-                style={{ flex: 1 }}
-                onPress={handleFillSampleReceipt}
-              />
-            </View>
+            <BigButton
+              label={
+                showPasteParser
+                  ? "Fechar Leitor de Texto"
+                  : "Colar Texto da Comanda / WhatsApp"
+              }
+              iconName="clipboard-outline"
+              compact
+              variant="secondary"
+              colors={colors}
+              onPress={() => setShowPasteParser((s) => !s)}
+            />
           ) : null}
 
           {showPasteParser ? (
@@ -288,13 +252,13 @@ export function OrderEditorScreen() {
               ]}
             >
               <Text style={[styles.label, { color: colors.textPrimary }]}>
-                Cole o texto da comanda / WhatsApp:
+                Cole o texto completo do pedido:
               </Text>
               <TextInput
                 value={rawPasteText}
                 onChangeText={setRawPasteText}
                 multiline
-                placeholder="Cole aqui o texto completo do pedido..."
+                placeholder="Cole aqui o texto da comanda para preencher cliente, endereço, itens e pagamento..."
                 placeholderTextColor={colors.textMuted}
                 style={[
                   styles.input,
@@ -307,7 +271,7 @@ export function OrderEditorScreen() {
                 ]}
               />
               <BigButton
-                label="Extrair Dados Automaticamente"
+                label="Extrair Dados da Comanda"
                 iconName="flash-outline"
                 compact
                 colors={colors}
@@ -321,25 +285,71 @@ export function OrderEditorScreen() {
               style={[
                 styles.errorBox,
                 {
-                  backgroundColor: colors.chargeBg,
-                  borderColor: colors.chargeBorder,
+                  backgroundColor: colors.dangerSoft,
+                  borderColor: colors.danger,
                 },
               ]}
             >
-              <Text style={[styles.errorText, { color: colors.chargeText }]}>
+              <Text style={[styles.errorText, { color: colors.danger }]}>
                 {errorMsg}
               </Text>
             </View>
           ) : null}
 
-          {/* 1. Endereço */}
+          {/* 1. Cliente & Nº Pedido */}
+          <View style={styles.twoCols}>
+            <View style={[styles.fieldGroup, { flex: 0.65 }]}>
+              <Text style={[styles.label, { color: colors.textPrimary }]}>
+                Nome do Cliente
+              </Text>
+              <TextInput
+                testID="input-order-customer"
+                value={customerName}
+                onChangeText={setCustomerName}
+                placeholder="Ex.: Mariana Costa"
+                placeholderTextColor={colors.textMuted}
+                style={[
+                  styles.input,
+                  {
+                    backgroundColor: colors.surface,
+                    borderColor: colors.borderStrong,
+                    color: colors.textPrimary,
+                  },
+                ]}
+              />
+            </View>
+
+            <View style={[styles.fieldGroup, { flex: 0.35 }]}>
+              <Text style={[styles.label, { color: colors.textPrimary }]}>
+                Nº Pedido
+              </Text>
+              <TextInput
+                value={orderNumber}
+                onChangeText={setOrderNumber}
+                placeholder="#482"
+                placeholderTextColor={colors.textMuted}
+                style={[
+                  styles.input,
+                  {
+                    backgroundColor: colors.surface,
+                    borderColor: colors.border,
+                    color: colors.textPrimary,
+                  },
+                ]}
+              />
+            </View>
+          </View>
+
+          {/* 2. Endereço */}
           <View style={styles.fieldGroup}>
             <Text style={[styles.label, { color: colors.textPrimary }]}>
               Endereço de Entrega *
             </Text>
-            <Text style={[styles.helper, { color: colors.primary }]}>
-              Varginha - MG é priorizada automaticamente no GPS
-            </Text>
+            {company?.defaultCity ? (
+              <Text style={[styles.helper, { color: colors.primary }]}>
+                {company.defaultCity} - {company.defaultState} priorizada automaticamente no GPS
+              </Text>
+            ) : null}
             <TextInput
               testID="input-order-address"
               value={addressRaw}
@@ -377,7 +387,7 @@ export function OrderEditorScreen() {
             />
           </View>
 
-          {/* 2. Status de Pagamento (Regra SPEC 4.2.3) */}
+          {/* 3. Status de Pagamento */}
           <View style={styles.fieldGroup}>
             <Text style={[styles.label, { color: colors.textPrimary }]}>
               Status de Pagamento *
@@ -437,7 +447,6 @@ export function OrderEditorScreen() {
             </View>
           </View>
 
-          {/* Campos extras exibidos APENAS quando NÃO estiver pago */}
           {!isPaid ? (
             <View style={{ gap: 12 }}>
               <View style={styles.methodRow}>
@@ -524,17 +533,17 @@ export function OrderEditorScreen() {
             </View>
           ) : null}
 
-          {/* 3. Itens do Pedido */}
+          {/* 4. Descrição do Pedido */}
           <View style={styles.fieldGroup}>
             <Text style={[styles.label, { color: colors.textPrimary }]}>
-              Itens do Pedido (1 por linha)
+              Descrição do Pedido (1 item por linha)
             </Text>
             <TextInput
               testID="input-order-items"
               value={itemsText}
               onChangeText={setItemsText}
               multiline
-              placeholder={"Ex.:\n1x Pizza GG Calabresa c/ Catupiry\n1x Coca-Cola 2L"}
+              placeholder={"Ex.:\n1x Pizza GG Calabresa c/ Catupiry\n1x Refrigerante 2L"}
               placeholderTextColor={colors.textMuted}
               style={[
                 styles.input,
@@ -548,52 +557,9 @@ export function OrderEditorScreen() {
             />
           </View>
 
-          {/* 4. Nº Pedido, Cliente e Observações */}
-          <View style={styles.twoCols}>
-            <View style={[styles.fieldGroup, { flex: 0.42 }]}>
-              <Text style={[styles.label, { color: colors.textPrimary }]}>
-                Nº Pedido
-              </Text>
-              <TextInput
-                value={orderNumber}
-                onChangeText={setOrderNumber}
-                placeholder="#482"
-                placeholderTextColor={colors.textMuted}
-                style={[
-                  styles.input,
-                  {
-                    backgroundColor: colors.surface,
-                    borderColor: colors.border,
-                    color: colors.textPrimary,
-                  },
-                ]}
-              />
-            </View>
-
-            <View style={[styles.fieldGroup, { flex: 0.58 }]}>
-              <Text style={[styles.label, { color: colors.textPrimary }]}>
-                Cliente
-              </Text>
-              <TextInput
-                value={customerName}
-                onChangeText={setCustomerName}
-                placeholder="Nome (opcional)"
-                placeholderTextColor={colors.textMuted}
-                style={[
-                  styles.input,
-                  {
-                    backgroundColor: colors.surface,
-                    borderColor: colors.border,
-                    color: colors.textPrimary,
-                  },
-                ]}
-              />
-            </View>
-          </View>
-
           <View style={styles.fieldGroup}>
             <Text style={[styles.label, { color: colors.textPrimary }]}>
-              Observações
+              Observações de Entrega
             </Text>
             <TextInput
               value={notes}

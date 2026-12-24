@@ -19,11 +19,16 @@ function parseBrlToCents(raw: string): number | null {
 }
 
 export class ThermalReceiptParser {
-  static parse(rawText: string): ParsedReceiptData {
+  static parse(rawText: string, ignoreBaseAddressRaw?: string): ParsedReceiptData {
     const lines = rawText
       .split(/\r?\n/)
       .map((line) => line.replace(/\s+/g, " ").trim())
       .filter((line) => line.length > 0 && !/^[-=_*]{3,}$/.test(line));
+
+    const normalizedBaseHint = (ignoreBaseAddressRaw ?? "")
+      .toLowerCase()
+      .split(",")[0]
+      ?.trim();
 
     let orderNumber = "";
     let customerName = "";
@@ -87,11 +92,11 @@ export class ThermalReceiptParser {
         continue;
       }
 
-      // Endereço começando direto com logradouro (ignorando endereço fixo da própria loja se estiver no cabeçalho)
+      // Endereço começando direto com logradouro (ignorando endereço base da própria empresa se estiver no cabeçalho)
       if (
         !addressRaw &&
         /^(?:rua|r\.|av\.|avenida|travessa|alameda|pra[cç]a|estrada|rodovia)\s+.+\d+/i.test(line) &&
-        !/noruega\s*,?\s*310/i.test(line)
+        !(normalizedBaseHint && normalizedBaseHint.length >= 5 && line.toLowerCase().includes(normalizedBaseHint))
       ) {
         addressRaw = line;
         continue;

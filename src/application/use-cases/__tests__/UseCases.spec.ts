@@ -1,242 +1,247 @@
 import {
   FakeAuthGateway,
   FakeBiometricGateway,
+  FakeCompanyRepository,
   FakeDeliveryBatchRepository,
   FakeGeocodingGateway,
+  FakeMultiTenantStore,
   FakeNavigationLinkerGateway,
   FakeNotificationGateway,
   FakeReceiptOcrGateway,
   FakeRouteOptimizerGateway,
+  FakeTelemetryRepository,
 } from "../../fakes/InMemoryFakes";
 import {
-  LoginCourierUseCase,
+  AdminCreateCourierUseCase,
+  GetAdminDashboardUseCase,
+  UpdateCompanyBaseSettingsUseCase,
+  UpdateCourierAccountStatusUseCase,
+} from "../AdminUseCases";
+import {
   LoginWithFingerprintUseCase,
-  RegisterCourierUseCase,
+  RegisterCompanyAdminUseCase,
+  RegisterCourierRequestUseCase,
   ToggleFingerprintLoginUseCase,
-  UpdateCourierPreferencesUseCase,
 } from "../AuthUseCases";
 import {
   AddOrUpdateStopInBatchUseCase,
   ConfirmActiveStopDeliveryUseCase,
   LaunchActiveStopNavigationUseCase,
   OptimizeAndStartBatchRouteUseCase,
+  PublishCourierLiveLocationUseCase,
   ScanReceiptPhotoUseCase,
 } from "../DeliveryUseCases";
 import { Coordinates } from "../../../domain/value-objects/Coordinates";
 import { PaymentInfo } from "../../../domain/value-objects/PaymentInfo";
 
-describe("Application Use Cases (TDD with In-Memory Fakes)", () => {
-  describe("Authentication & Fingerprint Biometrics", () => {
-    it("registers a courier with Dark theme & Google Maps defaults, enables fingerprint, and signs in via fingerprint", async () => {
-      const auth = new FakeAuthGateway();
-      const bio = new FakeBiometricGateway();
+describe("RotaSync v2 Multi-Tenant Use Cases (Admin + Courier + LGPD)", () => {
+  it("enforces strong password and explicit LGPD consent during company and courier onboarding", async () => {
+    const store = new FakeMultiTenantStore();
+    const auth = new FakeAuthGateway(store);
+    const geocoder = new FakeGeocodingGateway();
+    const registerAdmin = new RegisterCompanyAdminUseCase(auth, geocoder);
 
-      const register = new RegisterCourierUseCase(auth);
-      const toggleBio = new ToggleFingerprintLoginUseCase(auth, bio);
-      const loginBio = new LoginWithFingerprintUseCase(auth, bio);
+    await expect(
+      registerAdmin.execute({
+        companyName: "Divino Sabor",
+        businessType: "Pizzaria",
+        baseAddressRaw: "Rua Noruega, 310 - Jardim Andere",
+        defaultCity: "Varginha",
+        defaultState: "MG",
+        username: "admin_divino",
+        email: "adm@divinosabor.com",
+        password: "Rota@2026",
+        lgpdAccepted: false,
+      })
+    ).rejects.toThrow(/LGPD/i);
 
-      const courier = await register.execute({
-        username: "lucas_moto",
-        email: "lucas@divinosabor.com",
-        password: "Moto@2026",
-      });
-
-      expect(courier.themePreference).toBe("dark");
-      expect(courier.preferredGps).toBe("google_maps");
-      expect(courier.biometricEnabled).toBe(false);
-
-      // Activate fingerprint login in profile
-      const updated = await toggleBio.execute({
-        courierId: courier.id,
-        enable: true,
-        identifierForStorage: courier.email.value,
-        passwordForStorage: "Moto@2026",
-      });
-      expect(updated.biometricEnabled).toBe(true);
-
-      // Sign out and sign back in using ONLY fingerprint!
-      await auth.signOut();
-      expect(await auth.getCurrentCourier()).toBeNull();
-
-      const loggedByFinger = await loginBio.execute();
-      expect(loggedByFinger.id).toBe(courier.id);
-      expect(loggedByFinger.username).toBe("lucas_moto");
-    });
-
-    it("blocks enabling fingerprint when device has no fingerprint hardware enrolled", async () => {
-      const auth = new FakeAuthGateway();
-      const bio = new FakeBiometricGateway();
-      bio.support = {
-        isSupported: false,
-        isEnrolled: false,
-        reason: "Aparelho sem leitor de impressão digital cadastrado.",
-      };
-
-      const courier = await new RegisterCourierUseCase(auth).execute({
-        username: "pedro",
-        email: "pedro@divinosabor.com",
-        password: "Moto@2026",
-      });
-
-      const toggleBio = new ToggleFingerprintLoginUseCase(auth, bio);
-      await expect(
-        toggleBio.execute({
-          courierId: courier.id,
-          enable: true,
-          identifierForStorage: "pedro",
-          passwordForStorage: "Moto@2026",
-        })
-      ).rejects.toThrow(/impressão digital/i);
-    });
-
-    it("updates theme and preferred GPS immediately", async () => {
-      const auth = new FakeAuthGateway();
-      const courier = await new RegisterCourierUseCase(auth).execute({
-        username: "marcos",
-        email: "marcos@divinosabor.com",
-        password: "Moto@2026",
-      });
-
-      const updatePrefs = new UpdateCourierPreferencesUseCase(auth);
-      const updated = await updatePrefs.execute({
-        courierId: courier.id,
-        themePreference: "light",
-        preferredGps: "waze",
-      });
-
-      expect(updated.themePreference).toBe("light");
-      expect(updated.preferredGps).toBe("waze");
-    });
-
-    it("rejects weak passwords on sign-up (requires upper, lower, number and special char)", async () => {
-      const register = new RegisterCourierUseCase(new FakeAuthGateway());
-      await expect(
-        register.execute({ username: "fraco", email: "fraco@divinosabor.com", password: "123456" })
-      ).rejects.toThrow(/Senha fraca/);
-      await expect(
-        register.execute({ username: "fraco", email: "fraco@divinosabor.com", password: "moto2026" })
-      ).rejects.toThrow(/maiúscula/);
-    });
-
-    it("allows login with either username or email", async () => {
-      const auth = new FakeAuthGateway();
-      await new RegisterCourierUseCase(auth).execute({
-        username: "motoboy01",
-        email: "m1@divinosabor.com",
-        password: "Secret#99",
-      });
-      await auth.signOut();
-
-      const login = new LoginCourierUseCase(auth, new FakeBiometricGateway());
-      const byUsername = await login.execute({ identifier: "MOTOBOY01", password: "Secret#99" });
-      expect(byUsername.email.value).toBe("m1@divinosabor.com");
-    });
+    await expect(
+      registerAdmin.execute({
+        companyName: "Divino Sabor",
+        businessType: "Pizzaria",
+        baseAddressRaw: "Rua Noruega, 310 - Jardim Andere",
+        defaultCity: "Varginha",
+        defaultState: "MG",
+        username: "admin_divino",
+        email: "adm@divinosabor.com",
+        password: "123456",
+        lgpdAccepted: true,
+      })
+    ).rejects.toThrow(/Senha fraca/i);
   });
 
-  describe("Delivery Flow: Scan -> Optimize -> 1-Tap GPS + Notification -> Confirm -> Store Return", () => {
-    it("completes the full multi-receipt delivery cycle even if one address fails geocoding", async () => {
-      const batchRepo = new FakeDeliveryBatchRepository();
-      const geocoder = new FakeGeocodingGateway();
-      const optimizer = new FakeRouteOptimizerGateway();
-      const ocr = new FakeReceiptOcrGateway();
-      const navLinker = new FakeNavigationLinkerGateway();
-      const notifications = new FakeNotificationGateway();
-      const auth = new FakeAuthGateway();
+  it("supports full Admin approval workflow, dynamic base address, live telemetry during route, and LGPD cleanup on completion", async () => {
+    const store = new FakeMultiTenantStore();
+    const auth = new FakeAuthGateway(store);
+    const companyRepo = new FakeCompanyRepository(store);
+    const batchRepo = new FakeDeliveryBatchRepository();
+    const telemetryRepo = new FakeTelemetryRepository();
+    const geocoder = new FakeGeocodingGateway();
+    const optimizer = new FakeRouteOptimizerGateway();
+    const ocr = new FakeReceiptOcrGateway();
+    const navLinker = new FakeNavigationLinkerGateway();
+    const notifications = new FakeNotificationGateway();
+    const bio = new FakeBiometricGateway();
 
-      const courier = await new RegisterCourierUseCase(auth).execute({
-        username: "lucas",
-        email: "lucas@divinosabor.com",
-        password: "Moto@2026",
-      });
-
-      geocoder.customCoords.set("Longe", Coordinates.create(-21.578, -45.452));
-      geocoder.customCoords.set("Delfim Moreira", Coordinates.create(-21.553, -45.432));
-
-      const scanUseCase = new ScanReceiptPhotoUseCase(ocr);
-      const addStopUseCase = new AddOrUpdateStopInBatchUseCase(batchRepo, geocoder);
-      const optimizeUseCase = new OptimizeAndStartBatchRouteUseCase(
-        batchRepo,
-        geocoder,
-        optimizer
-      );
-      const launchGpsUseCase = new LaunchActiveStopNavigationUseCase(
-        navLinker,
-        notifications,
-        auth
-      );
-      const confirmStopUseCase = new ConfirmActiveStopDeliveryUseCase(
-        batchRepo,
-        optimizer,
-        notifications
-      );
-
-      // 1. Add far stop first (out of order)
-      await addStopUseCase.execute({
-        courierId: courier.id,
-        addressRaw: "Rua Longe, 999 - Rezende",
-        itemsSummary: ["2x X-Tudo"],
-        payment: PaymentInfo.chargeOnDelivery({
-          method: "CASH",
-          amountCents: 5800,
-          changeForCents: 10000,
-        }),
-      });
-
-      // 2. Scan second receipt (closer to store)
-      const scanned = await scanUseCase.execute("file:///receipt-2.jpg");
-      expect(scanned.parsed.orderNumber).toBe("701");
-
-      await addStopUseCase.execute({
-        courierId: courier.id,
-        orderNumber: scanned.parsed.orderNumber,
-        customerName: scanned.parsed.customerName,
-        addressRaw: scanned.parsed.addressRaw,
-        itemsSummary: scanned.parsed.items,
-        payment: scanned.parsed.payment,
-        photoUri: "file:///receipt-2.jpg",
-      });
-
-      // 3. Optimize route -> closer stop (Delfim Moreira) becomes Stop 1, Far becomes Stop 2, Store Return becomes Stop 3!
-      const optimizedBatch = await optimizeUseCase.execute({ courierId: courier.id });
-      expect(optimizedBatch.status).toBe("IN_PROGRESS");
-      expect(optimizedBatch.stops).toHaveLength(3);
-      expect(optimizedBatch.activeStop?.address.raw).toContain("Delfim Moreira");
-      expect(optimizedBatch.activeProgressLabel).toBe("Entrega 1 de 2");
-
-      // 4. Launch 1-Tap GPS (switching to Waze) -> opens Waze AND fires top notification!
-      await launchGpsUseCase.execute({
-        courierId: courier.id,
-        batch: optimizedBatch,
-        gpsApp: "waze",
-      });
-      expect(navLinker.openedCalls).toHaveLength(1);
-      expect(navLinker.openedCalls[0].app).toBe("waze");
-      expect(notifications.activeSummaries).toHaveLength(1);
-      expect(notifications.activeSummaries[0].progressLabel).toBe("Entrega 1 de 2");
-      expect((await auth.getCurrentCourier())?.preferredGps).toBe("waze");
-
-      // 5. Confirm Delivery 1 -> advances to Delivery 2
-      const afterFirst = await confirmStopUseCase.execute({
-        courierId: courier.id,
-        currentPosition: Coordinates.create(-21.553, -45.432),
-      });
-      expect(afterFirst.activeProgressLabel).toBe("Entrega 2 de 2");
-      expect(afterFirst.activeStop?.payment.isPaid).toBe(false);
-
-      // 6. Confirm Delivery 2 (last customer) -> advances automatically to Mandatory Store Return!
-      const afterSecond = await confirmStopUseCase.execute({
-        courierId: courier.id,
-        currentPosition: Coordinates.create(-21.578, -45.452),
-      });
-      expect(afterSecond.activeProgressLabel).toBe("Retorno à Loja");
-      expect(afterSecond.activeStop?.isStoreReturn).toBe(true);
-
-      // 7. Confirm arrival back at Divino Sabor -> completes batch and dismisses notification
-      const completed = await confirmStopUseCase.execute({
-        courierId: courier.id,
-      });
-      expect(completed.status).toBe("COMPLETED");
-      expect(notifications.dismissedCount).toBeGreaterThanOrEqual(1);
+    // 1. Admin cria a empresa com endereço base selecionado no onboarding
+    const { user: admin, company } = await new RegisterCompanyAdminUseCase(
+      auth,
+      geocoder
+    ).execute({
+      companyName: "Divino Sabor",
+      businessType: "Pizzaria",
+      baseAddressRaw: "Rua Noruega, 310 - Jardim Andere",
+      baseCoordinates: Coordinates.create(-21.5516, -45.4308),
+      defaultCity: "Varginha",
+      defaultState: "MG",
+      username: "gestor_loja",
+      email: "gestor@divinosabor.com",
+      password: "Admin@2026",
+      lgpdAccepted: true,
     });
+
+    expect(admin.isAdmin).toBe(true);
+    expect(admin.isApproved).toBe(true);
+
+    // 2. Motoboy solicita cadastro usando o código da empresa -> entra como PENDING_APPROVAL
+    const { user: courier } = await new RegisterCourierRequestUseCase(auth).execute({
+      companyInviteCode: company.inviteCode,
+      username: "lucas_moto",
+      email: "lucas@divinosabor.com",
+      password: "Moto@2026",
+      lgpdAccepted: true,
+    });
+    expect(courier.isPendingApproval).toBe(true);
+
+    // 3. ADM vê a solicitação pendente, aprova o entregador e também cadastra um 2º entregador direto
+    const getDashboard = new GetAdminDashboardUseCase(
+      companyRepo,
+      batchRepo,
+      telemetryRepo
+    );
+    const beforeApprove = await getDashboard.execute(company.id);
+    expect(beforeApprove.pendingCouriers).toHaveLength(1);
+
+    await new UpdateCourierAccountStatusUseCase(companyRepo).execute({
+      companyId: company.id,
+      courierId: courier.id,
+      status: "APPROVED",
+    });
+    expect(courier.isApproved).toBe(true);
+
+    const directCourier = await new AdminCreateCourierUseCase(auth).execute({
+      companyId: company.id,
+      username: "rafael_moto",
+      email: "rafael@divinosabor.com",
+      password: "Moto#2026",
+    });
+    expect(directCourier.isApproved).toBe(true);
+
+    // 4. ADM muda o endereço base para outra unidade/rua e a rota usa o novo endereço automaticamente!
+    const updatedCompany = await new UpdateCompanyBaseSettingsUseCase(
+      companyRepo,
+      geocoder
+    ).execute({
+      companyId: company.id,
+      name: "Divino Sabor Unidade Centro",
+      businessType: "Pizzaria",
+      baseAddressRaw: "Av. Rio Branco, 100 - Centro",
+      baseCoordinates: Coordinates.create(-21.556, -45.436),
+      defaultCity: "Varginha",
+      defaultState: "MG",
+    });
+    expect(updatedCompany.baseAddress.raw).toBe("Av. Rio Branco, 100 - Centro");
+
+    // 5. Motoboy escaneia notinha, otimiza rota (saindo e retornando à nova base) e publica telemetria ao vivo
+    const scanned = await new ScanReceiptPhotoUseCase(ocr).execute("file:///nota-1.jpg");
+    await new AddOrUpdateStopInBatchUseCase(batchRepo, geocoder).execute({
+      courierId: courier.id,
+      courierName: courier.username,
+      company: updatedCompany,
+      orderNumber: scanned.parsed.orderNumber,
+      customerName: scanned.parsed.customerName,
+      addressRaw: scanned.parsed.addressRaw,
+      itemsSummary: scanned.parsed.items,
+      payment: PaymentInfo.chargeOnDelivery({
+        method: "CASH",
+        amountCents: 6800,
+        changeForCents: 10000,
+      }),
+    });
+
+    const startedBatch = await new OptimizeAndStartBatchRouteUseCase(
+      batchRepo,
+      geocoder,
+      optimizer,
+      telemetryRepo
+    ).execute({
+      courierId: courier.id,
+      courierName: courier.username,
+      company: updatedCompany,
+    });
+
+    expect(startedBatch.stops).toHaveLength(2); // 1 entrega + 1 retorno à base configurada
+    expect(startedBatch.stops[1].address.raw).toBe("Av. Rio Branco, 100 - Centro");
+
+    // Atualiza posição GPS ao vivo durante a rota
+    await new PublishCourierLiveLocationUseCase(telemetryRepo).execute({
+      courierId: courier.id,
+      companyId: updatedCompany.id,
+      courierName: courier.username,
+      batch: startedBatch,
+      coordinates: Coordinates.create(-21.554, -45.434),
+    });
+
+    // ADM acompanha ao vivo no painel: 1 motoboy em rota + 1 pedido saindo + R$ 68,00 a cobrar
+    const liveDash = await getDashboard.execute(updatedCompany.id);
+    expect(liveDash.liveCouriers).toHaveLength(1);
+    expect(liveDash.overview.activeRoutesCount).toBe(1);
+    expect(liveDash.overview.activeAmountToChargeCents).toBe(6800);
+
+    // 6. Motoboy abre Google Maps (1 toque) + confirma entrega + confirma retorno à base
+    await new LaunchActiveStopNavigationUseCase(navLinker, notifications, auth).execute({
+      courierId: courier.id,
+      batch: startedBatch,
+      companyName: updatedCompany.name,
+      gpsApp: "google_maps",
+    });
+    expect(navLinker.openedCalls[0].app).toBe("google_maps");
+
+    const confirmStop = new ConfirmActiveStopDeliveryUseCase(
+      batchRepo,
+      optimizer,
+      notifications,
+      telemetryRepo
+    );
+    const afterCustomer = await confirmStop.execute({
+      courierId: courier.id,
+      companyId: updatedCompany.id,
+      courierName: courier.username,
+      currentPosition: Coordinates.create(-21.553, -45.432),
+    });
+    expect(afterCustomer.activeProgressLabel).toBe("Retorno à Base");
+
+    const afterReturn = await confirmStop.execute({
+      courierId: courier.id,
+      companyId: updatedCompany.id,
+      courierName: courier.username,
+    });
+    expect(afterReturn.status).toBe("COMPLETED");
+
+    // Regra LGPD verificada: ao finalizar a rota, o GPS ao vivo do motoboy é limpo automaticamente!
+    const afterDash = await getDashboard.execute(updatedCompany.id);
+    expect(afterDash.liveCouriers).toHaveLength(0);
+    expect(afterDash.overview.deliveriesToday).toBe(1);
+
+    // Biometria digital continua funcionando com senha forte
+    await new ToggleFingerprintLoginUseCase(auth, bio).execute({
+      courierId: courier.id,
+      enable: true,
+      identifierForStorage: courier.email.value,
+      passwordForStorage: "Moto@2026",
+    });
+    await auth.signOut();
+    const bioLogged = await new LoginWithFingerprintUseCase(auth, bio).execute();
+    expect(bioLogged.id).toBe(courier.id);
   });
 });

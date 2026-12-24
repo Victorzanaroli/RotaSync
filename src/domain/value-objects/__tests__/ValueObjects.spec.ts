@@ -6,8 +6,8 @@ import { PaymentInfo } from "../PaymentInfo";
 describe("Domain Value Objects", () => {
   describe("Email", () => {
     it("normalizes and creates a valid email", () => {
-      const email = Email.create("  Lucas.Motoboy@DivinoSabor.com.br ");
-      expect(email.value).toBe("lucas.motoboy@divinosabor.com.br");
+      const email = Email.create("  Lucas.Motoboy@RotaSync.com.br ");
+      expect(email.value).toBe("lucas.motoboy@rotasync.com.br");
     });
 
     it("throws on invalid email format", () => {
@@ -17,11 +17,11 @@ describe("Domain Value Objects", () => {
   });
 
   describe("Coordinates", () => {
-    it("creates valid coordinates and calculates Haversine distance in Varginha", () => {
-      const store = Coordinates.create(-21.5516, -45.4308);
+    it("creates valid coordinates and calculates Haversine distance", () => {
+      const base = Coordinates.create(-21.5516, -45.4308);
       const client = Coordinates.create(-21.5582, -45.4395);
 
-      const distanceKm = store.distanceToKm(client);
+      const distanceKm = base.distanceToKm(client);
       expect(distanceKm).toBeGreaterThan(0.8);
       expect(distanceKm).toBeLessThan(2.0);
     });
@@ -32,16 +32,29 @@ describe("Domain Value Objects", () => {
     });
   });
 
-  describe("DeliveryAddress", () => {
-    it("automatically prioritizes Varginha - MG when city is omitted on the receipt", () => {
-      const addr = DeliveryAddress.create("Rua Presidente Antônio Carlos, 450 - Centro");
-      expect(addr.raw).toBe("Rua Presidente Antônio Carlos, 450 - Centro");
-      expect(addr.geocodingQuery).toContain("Varginha");
-      expect(addr.geocodingQuery).toContain("MG");
+  describe("DeliveryAddress (Multiempresa / Qualquer Cidade)", () => {
+    it("prioritizes the company's configured city and state dynamically", () => {
+      const addrSp = DeliveryAddress.create("Av. Paulista, 1000 - Bela Vista", "", {
+        city: "São Paulo",
+        state: "SP",
+      });
+      expect(addrSp.geocodingQuery).toContain("São Paulo");
+      expect(addrSp.geocodingQuery).toContain("SP");
+
+      const addrMg = DeliveryAddress.create("Rua Presidente Antônio Carlos, 450 - Centro", "", {
+        city: "Varginha",
+        state: "MG",
+      });
+      expect(addrMg.geocodingQuery).toContain("Varginha");
+      expect(addrMg.geocodingQuery).toContain("MG");
     });
 
-    it("does not duplicate Varginha when already present in the address", () => {
-      const addr = DeliveryAddress.create("Rua Noruega, 310 - Jardim Andere, Varginha - MG");
+    it("does not duplicate city when already present in the address", () => {
+      const addr = DeliveryAddress.create(
+        "Rua Noruega, 310 - Jardim Andere, Varginha - MG",
+        "",
+        { city: "Varginha", state: "MG" }
+      );
       const matches = addr.geocodingQuery.match(/varginha/gi) ?? [];
       expect(matches.length).toBe(1);
     });
@@ -52,7 +65,7 @@ describe("Domain Value Objects", () => {
   });
 
   describe("PaymentInfo", () => {
-    it("displays ONLY 'PAGO' without showing amount when already paid (SPEC 4.2.3)", () => {
+    it("displays ONLY 'PAGO' without showing amount when already paid", () => {
       const paid = PaymentInfo.paid();
       expect(paid.isPaid).toBe(true);
       expect(paid.badgeLabel).toBe("PAGO");

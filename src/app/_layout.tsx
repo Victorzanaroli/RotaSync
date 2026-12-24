@@ -23,9 +23,11 @@ function RootNavigator() {
     }
   }, [isLoadingSession]);
 
-  // Ao tocar na notificação fixa no topo (ou no botão "Voltar ao RotaSync"), leva direto à Entrega Ativa
+  // Ao tocar na notificação fixa no topo ("Voltar ao RotaSync"), leva direto à Entrega Ativa
   useEffect(() => {
-    if (Platform.OS === "web" || !courier) return;
+    if (Platform.OS === "web" || !courier || courier.isAdmin || !courier.isApproved) {
+      return;
+    }
     const sub = Notifications.addNotificationResponseReceivedListener((response) => {
       const targetRoute = response.notification.request.content.data?.route;
       if (targetRoute === "/active-delivery") {
@@ -41,6 +43,12 @@ function RootNavigator() {
     return null;
   }
 
+  const isAdmin = Boolean(courier && courier.isAdmin);
+  const isApprovedCourier = Boolean(courier && !courier.isAdmin && courier.isApproved);
+  const isPendingOrBlockedCourier = Boolean(
+    courier && !courier.isAdmin && !courier.isApproved
+  );
+
   return (
     <>
       <StatusBar style={colors.statusBarStyle} />
@@ -50,8 +58,16 @@ function RootNavigator() {
           contentStyle: { backgroundColor: colors.background },
         }}
       >
-        <Stack.Protected guard={Boolean(courier)}>
+        <Stack.Protected guard={isAdmin}>
+          <Stack.Screen name="(admin)" />
+        </Stack.Protected>
+
+        <Stack.Protected guard={isApprovedCourier}>
           <Stack.Screen name="(app)" />
+        </Stack.Protected>
+
+        <Stack.Protected guard={isPendingOrBlockedCourier}>
+          <Stack.Screen name="pending-approval" />
         </Stack.Protected>
 
         <Stack.Protected guard={!courier}>

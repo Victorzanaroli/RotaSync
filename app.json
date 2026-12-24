@@ -2,7 +2,7 @@
   "expo": {
     "name": "RotaSync",
     "slug": "rotasync",
-    "version": "1.0.0",
+    "version": "2.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "rotasync",
@@ -11,23 +11,23 @@
     "splash": {
       "image": "./assets/images/splash-icon.png",
       "resizeMode": "contain",
-      "backgroundColor": "#0C0C0F"
+      "backgroundColor": "#090D16"
     },
     "ios": {
-      "supportsTablet": false,
+      "supportsTablet": true,
       "bundleIdentifier": "com.rotasync.app",
       "infoPlist": {
-        "NSFaceIDUsageDescription": "Este aplicativo utiliza exclusivamente leitura de impressão digital nos dispositivos compatíveis.",
-        "NSCameraUsageDescription": "Usamos a câmera para fotografar as notinhas de entrega e extrair o endereço e itens automaticamente.",
-        "NSPhotoLibraryUsageDescription": "Usamos a galeria para selecionar fotos de notinhas de entrega.",
-        "NSLocationWhenInUseUsageDescription": "Usamos sua localização para mostrar sua posição na rota otimizada e recalcular a próxima entrega."
+        "NSFaceIDUsageDescription": "O RotaSync utiliza exclusivamente leitura de impressão digital nos dispositivos compatíveis.",
+        "NSCameraUsageDescription": "Usamos a câmera para fotografar notinhas de entrega e extrair endereço, cliente, itens e pagamento automaticamente.",
+        "NSPhotoLibraryUsageDescription": "Usamos a galeria para importar fotos de notinhas de entrega.",
+        "NSLocationWhenInUseUsageDescription": "Usamos sua localização durante rotas ativas para guiar suas entregas, definir o endereço base da empresa e exibir o andamento operacional ao administrador."
       }
     },
     "android": {
       "package": "com.rotasync.app",
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/adaptive-icon.png",
-        "backgroundColor": "#FFFFFF"
+        "backgroundColor": "#090D16"
       },
       "permissions": [
         "ACCESS_COARSE_LOCATION",
@@ -57,32 +57,29 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Usamos a câmera para fotografar as notinhas dos pedidos da Divino Sabor."
+          "cameraPermission": "Usamos a câmera para fotografar notinhas de pedidos no RotaSync."
         }
       ],
       [
         "expo-image-picker",
         {
-          "photosPermission": "Usamos suas fotos para importar notinhas dos pedidos.",
-          "cameraPermission": "Usamos a câmera para fotografar notinhas dos pedidos."
+          "photosPermission": "Usamos suas fotos para importar notinhas de entrega.",
+          "cameraPermission": "Usamos a câmera para fotografar notinhas de entrega."
         }
       ],
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Usamos sua localização para acompanhar sua entrega em tempo real no mapa."
+          "locationWhenInUsePermission": "Usamos sua localização somente durante rotas ativas para navegação e gestão operacional da empresa (LGPD)."
         }
       ],
       [
         "expo-notifications",
         {
           "icon": "./assets/images/icon.png",
-          "color": "#F59E0B"
+          "color": "#10B981"
         }
-      ],
-      "expo-status-bar",
-      "expo-splash-screen",
-      "expo-image"
+      ]
     ],
     "experiments": {
       "typedRoutes": true
